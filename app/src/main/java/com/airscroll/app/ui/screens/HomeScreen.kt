@@ -26,11 +26,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.PanTool
@@ -54,7 +60,9 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -62,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.airscroll.app.R
 import com.airscroll.app.data.GestureSettings
 import com.airscroll.app.gesture.GestureAction
+import com.airscroll.app.tracking.DeviceOptimizationProfile
 import com.airscroll.app.tracking.TrackingStatus
 import com.airscroll.app.ui.components.NeonCard
 import com.airscroll.app.ui.components.SectionHeader
@@ -82,6 +91,9 @@ fun HomeScreen(
     hasNotificationPermission: Boolean,
     isAccessibilityConnected: Boolean,
     settings: GestureSettings,
+    deviceProfile: DeviceOptimizationProfile,
+    lastCrashLog: String?,
+    onDismissCrashLog: () -> Unit,
     onToggleTracking: () -> Unit,
     onRequestCamera: () -> Unit,
     onRequestNotifications: () -> Unit,
@@ -89,6 +101,7 @@ fun HomeScreen(
     onOpenAppInfo: () -> Unit,
     onOpenLiveTest: () -> Unit
 ) {
+    val context = LocalContext.current
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 1f,
@@ -105,7 +118,66 @@ fun HomeScreen(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Header bar
+        // Optional crash log card (only appears if a previous crash was captured locally)
+        if (!lastCrashLog.isNullOrBlank()) {
+            item {
+                NeonCard(
+                    borderColor = AirScrollColors.Coral.copy(alpha = 0.6f),
+                    backgroundColor = AirScrollColors.Coral.copy(alpha = 0.08f)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.BugReport,
+                            contentDescription = null,
+                            tint = AirScrollColors.Coral,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Previous Crash Captured",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = AirScrollColors.Coral,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = lastCrashLog.lineSequence().take(6).joinToString("\n"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = AirScrollColors.TextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = onDismissCrashLog,
+                            modifier = Modifier.weight(1f),
+                            border = BorderStroke(1.dp, AirScrollColors.Border)
+                        ) {
+                            Text("Dismiss", color = AirScrollColors.TextSecondary)
+                        }
+                        Button(
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("AirScroll Crash Log", lastCrashLog))
+                                Toast.makeText(context, "Crash log copied", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AirScrollColors.Coral,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Copy Log")
+                        }
+                    }
+                }
+            }
+        }
+
+        // Header bar (uses raster PNG drawable, never adaptive-icon XML, to prevent Compose crash)
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -114,7 +186,7 @@ fun HomeScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Image(
-                        painter = painterResource(id = R.mipmap.ic_launcher),
+                        painter = painterResource(id = R.drawable.airscroll_brand_logo),
                         contentDescription = "AirScroll logo",
                         modifier = Modifier
                             .size(44.dp)
@@ -129,7 +201,11 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Touch-free air gestures · On-device",
+                            text = if (deviceProfile.useLightweightPipeline) {
+                                deviceProfile.summaryLabel
+                            } else {
+                                "Touch-free air gestures · On-device"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = AirScrollColors.TextSecondary
                         )

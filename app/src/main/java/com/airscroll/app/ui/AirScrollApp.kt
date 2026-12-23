@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.airscroll.app.data.GestureSettings
 import com.airscroll.app.data.SettingsRepository
 import com.airscroll.app.service.GestureTrackingService
+import com.airscroll.app.tracking.DeviceOptimizationProfile
 import com.airscroll.app.tracking.RuntimeState
 import com.airscroll.app.ui.screens.AppsFilterScreen
 import com.airscroll.app.ui.screens.HomeScreen
@@ -71,6 +72,9 @@ enum class AirScrollTab(val label: String, val icon: ImageVector) {
 @Composable
 fun AirScrollApp(
     settingsRepository: SettingsRepository,
+    deviceProfile: DeviceOptimizationProfile,
+    initialCrashLog: String?,
+    onDismissCrashLog: () -> Unit,
     autoStartTrigger: Boolean,
     onAutoStartHandled: () -> Unit
 ) {
@@ -79,6 +83,7 @@ fun AirScrollApp(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var currentTab by remember { mutableStateOf(AirScrollTab.HOME) }
+    var lastCrashLog by remember { mutableStateOf(initialCrashLog) }
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -114,7 +119,6 @@ fun AirScrollApp(
         hasNotificationPermission = granted
     }
 
-    // Re-check permissions when returning from Android Settings
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -229,6 +233,12 @@ fun AirScrollApp(
                         hasNotificationPermission = hasNotificationPermission,
                         isAccessibilityConnected = isAccessibilityConnected,
                         settings = settings,
+                        deviceProfile = deviceProfile,
+                        lastCrashLog = lastCrashLog,
+                        onDismissCrashLog = {
+                            lastCrashLog = null
+                            onDismissCrashLog()
+                        },
                         onToggleTracking = ::startOrStopTracking,
                         onRequestCamera = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
                         onRequestNotifications = {
@@ -248,6 +258,7 @@ fun AirScrollApp(
 
                     AirScrollTab.TEST -> TestCameraScreen(
                         settings = settings,
+                        deviceProfile = deviceProfile,
                         hasCameraPermission = hasCameraPermission,
                         onRequestCamera = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
                         onToggleCameraFacing = {
@@ -278,6 +289,7 @@ fun AirScrollApp(
 
                     AirScrollTab.SETTINGS -> SettingsScreen(
                         settings = settings,
+                        deviceProfile = deviceProfile,
                         onUpdate = { transform ->
                             scope.launch { settingsRepository.update(transform) }
                         },

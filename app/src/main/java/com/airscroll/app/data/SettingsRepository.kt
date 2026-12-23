@@ -6,11 +6,16 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.airscroll.app.tracking.EngineMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private val Context.airScrollDataStore: DataStore<Preferences> by preferencesDataStore(name = "airscroll_settings")
 
@@ -30,10 +35,24 @@ class SettingsRepository(private val context: Context) {
         val VISUAL_PULSE = booleanPreferencesKey("visual_pulse")
         val PER_APP_FILTER_ENABLED = booleanPreferencesKey("per_app_filter_enabled")
         val ALLOWED_PACKAGES = stringSetPreferencesKey("allowed_packages")
+        val ENGINE_MODE = stringPreferencesKey("engine_mode")
+        val FPS_CAP = intPreferencesKey("fps_cap")
     }
 
-    val settings: Flow<GestureSettings> = context.airScrollDataStore.data.map { prefs ->
-        GestureSettings(
+    val settings: Flow<GestureSettings> = context.airScrollDataStore.data
+        .catch { ex ->
+            if (ex is IOException) {
+                emit(androidx.datastore.preferences.core.emptyPreferences())
+            } else {
+                throw ex
+            }
+        }
+        .map { prefs -> readSettings(prefs) }
+
+    private fun readSettings(prefs: Preferences): GestureSettings {
+        val engineName = prefs[Keys.ENGINE_MODE]
+        val engineMode = EngineMode.entries.firstOrNull { it.name == engineName } ?: EngineMode.AUTO
+        return GestureSettings(
             useFrontCamera = prefs[Keys.USE_FRONT_CAMERA] ?: true,
             pinchThreshold = prefs[Keys.PINCH_THRESHOLD] ?: 0.40f,
             swipeDistance = prefs[Keys.SWIPE_DISTANCE] ?: 0.095f,
@@ -46,27 +65,15 @@ class SettingsRepository(private val context: Context) {
             hapticFeedback = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
             visualPulseFeedback = prefs[Keys.VISUAL_PULSE] ?: true,
             perAppFilterEnabled = prefs[Keys.PER_APP_FILTER_ENABLED] ?: true,
-            allowedPackages = prefs[Keys.ALLOWED_PACKAGES] ?: GestureSettings.DEFAULT_ALLOWED_PACKAGES
+            allowedPackages = prefs[Keys.ALLOWED_PACKAGES] ?: GestureSettings.DEFAULT_ALLOWED_PACKAGES,
+            engineMode = engineMode,
+            fpsCap = prefs[Keys.FPS_CAP] ?: 0
         )
     }
 
     suspend fun update(transform: (GestureSettings) -> GestureSettings) {
         context.airScrollDataStore.edit { prefs ->
-            val current = GestureSettings(
-                useFrontCamera = prefs[Keys.USE_FRONT_CAMERA] ?: true,
-                pinchThreshold = prefs[Keys.PINCH_THRESHOLD] ?: 0.40f,
-                swipeDistance = prefs[Keys.SWIPE_DISTANCE] ?: 0.095f,
-                swipeDurationMs = prefs[Keys.SWIPE_DURATION_MS] ?: 240L,
-                cooldownMs = prefs[Keys.COOLDOWN_MS] ?: 650L,
-                swipeDownEnabled = prefs[Keys.SWIPE_DOWN_ENABLED] ?: true,
-                swipeHorizontalEnabled = prefs[Keys.SWIPE_HORIZONTAL_ENABLED] ?: true,
-                playPauseEnabled = prefs[Keys.PLAY_PAUSE_ENABLED] ?: true,
-                likeEnabled = prefs[Keys.LIKE_ENABLED] ?: true,
-                hapticFeedback = prefs[Keys.HAPTIC_FEEDBACK] ?: true,
-                visualPulseFeedback = prefs[Keys.VISUAL_PULSE] ?: true,
-                perAppFilterEnabled = prefs[Keys.PER_APP_FILTER_ENABLED] ?: true,
-                allowedPackages = prefs[Keys.ALLOWED_PACKAGES] ?: GestureSettings.DEFAULT_ALLOWED_PACKAGES
-            )
+            val current = readSettings(prefs)
             val next = transform(current)
             prefs[Keys.USE_FRONT_CAMERA] = next.useFrontCamera
             prefs[Keys.PINCH_THRESHOLD] = next.pinchThreshold
@@ -81,6 +88,8 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.VISUAL_PULSE] = next.visualPulseFeedback
             prefs[Keys.PER_APP_FILTER_ENABLED] = next.perAppFilterEnabled
             prefs[Keys.ALLOWED_PACKAGES] = next.allowedPackages
+            prefs[Keys.ENGINE_MODE] = next.engineMode.name
+            prefs[Keys.FPS_CAP] = next.fpsCap
         }
     }
 

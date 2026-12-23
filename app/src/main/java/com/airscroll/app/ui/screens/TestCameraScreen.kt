@@ -5,6 +5,7 @@ import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -27,8 +28,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -65,14 +66,17 @@ import com.airscroll.app.gesture.GestureDebugState
 import com.airscroll.app.gesture.GestureRecognizer
 import com.airscroll.app.gesture.HandLandmarkIndex
 import com.airscroll.app.gesture.HandPose
+import com.airscroll.app.tracking.DeviceOptimizationProfile
 import com.airscroll.app.tracking.HandTracker
 import com.airscroll.app.tracking.RuntimeState
 import com.airscroll.app.ui.theme.AirScrollColors
+import kotlinx.coroutines.delay
 import java.util.concurrent.Executors
 
 @Composable
 fun TestCameraScreen(
     settings: GestureSettings,
+    deviceProfile: DeviceOptimizationProfile,
     hasCameraPermission: Boolean,
     onRequestCamera: () -> Unit,
     onToggleCameraFacing: () -> Unit
@@ -133,17 +137,20 @@ fun TestCameraScreen(
 
     var debugState by remember { mutableStateOf(GestureDebugState()) }
     var fps by remember { mutableIntStateOf(0) }
-    var delegateName by remember { mutableStateOf("GPU") }
+    var delegateName by remember { mutableStateOf(deviceProfile.recommendedDelegateLabel) }
+    var isModelReady by remember { mutableStateOf(false) }
     var lastTriggered by remember { mutableStateOf<GestureAction?>(null) }
     var lastTriggeredAt by remember { mutableStateOf(0L) }
     var flashActive by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
 
+    val effectiveFpsCap = if (settings.fpsCap > 0) settings.fpsCap else deviceProfile.recommendedFpsCap
+
     LaunchedEffect(lastTriggeredAt) {
         if (lastTriggeredAt > 0L) {
             flashActive = true
-            kotlinx.coroutines.delay(1100L)
+            delay(1100L)
             flashActive = false
         }
     }
@@ -175,10 +182,25 @@ fun TestCameraScreen(
         )
     }
 
-    // Tell background service to release camera while Live Test screen is active
+    LaunchedEffect(effectiveFpsCap) {
+        tracker.setFpsCap(effectiveFpsCap)
+    }
+
+    // Initialize MediaPipe off the main thread so eMMC/Go devices never freeze or ANR
+    LaunchedEffect(settings.engineMode) {
+        isModelReady = false
+        errorText = null
+        analyzerExecutor.execute {
+            val ok = tracker.init(settings.engineMode, deviceProfile)
+            ContextCompat.getMainExecutor(context).execute {
+                isModelReady = ok
+            }
+        }
+    }
+
+    // Release background camera while Live Test is active; clean up safely on exit
     DisposableEffect(Unit) {
         RuntimeState.setTestScreenOpen(true)
-        tracker.init()
         onDispose {
             try {
                 cameraProviderRef?.unbindAll()
@@ -210,9 +232,7 @@ fun TestCameraScreen(
                     .build()
 
                 val previewResolution = ResolutionSelector.Builder()
-                    .setAspectRatioStrategy(
-                        androidx.camera.core.resolutionselector.AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
-                    )
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                     .build()
 
                 val preview = Preview.Builder()
@@ -223,12 +243,10 @@ fun TestCameraScreen(
                     }
 
                 val resolutionSelector = ResolutionSelector.Builder()
-                    .setAspectRatioStrategy(
-                        androidx.camera.core.resolutionselector.AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
-                    )
+                    .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                     .setResolutionStrategy(
                         ResolutionStrategy(
-                            Size(480, 640),
+                            Size(deviceProfile.targetWidth, deviceProfile.targetHeight),
                             ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
                         )
                     )
@@ -258,9 +276,7 @@ fun TestCameraScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.Center)
-                .then(
-                    Modifier.padding(bottom = 44.dp)
-                )
+                .padding(bottom = 44.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -272,14 +288,12 @@ fun TestCameraScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Real-time hand skeleton & gesture overlay
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
 
                     val lm = debugState.landmarks
                     if (lm.size >= 21) {
-                        // Draw bone connections
                         for ((a, b) in HandLandmarkIndex.CONNECTIONS) {
                             val pa = Offset(lm[a].x * w, lm[a].y * h)
                             val pb = Offset(lm[b].x * w, lm[b].y * h)
@@ -291,7 +305,6 @@ fun TestCameraScreen(
                                 cap = StrokeCap.Round
                             )
                         }
-                        // Draw landmark joints
                         lm.forEachIndexed { idx, p ->
                             val isTip = idx == HandLandmarkIndex.THUMB_TIP || idx == HandLandmarkIndex.INDEX_TIP
                             drawCircle(
@@ -302,7 +315,6 @@ fun TestCameraScreen(
                         }
                     }
 
-                    // Pinch anchor & live swipe vector
                     val anchor = debugState.anchorPoint
                     val ring = debugState.ringPoint
                     if (debugState.isPinched && anchor != null && ring != null) {
@@ -331,7 +343,6 @@ fun TestCameraScreen(
                         )
                     }
 
-                    // Pose hold progress arc (Open Palm / Peace Sign)
                     if (debugState.holdProgress > 0f) {
                         val center = Offset(w * 0.5f, h * 0.5f)
                         val arcSize = 150f
@@ -374,7 +385,7 @@ fun TestCameraScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = delegateName,
+                        text = if (isModelReady) delegateName else "Loading…",
                         style = MaterialTheme.typography.labelSmall,
                         color = AirScrollColors.TextSecondary
                     )
@@ -405,7 +416,6 @@ fun TestCameraScreen(
             }
         }
 
-        // Triggered gesture flash banner
         if (flashActive && lastTriggered != null) {
             Surface(
                 modifier = Modifier
@@ -424,7 +434,6 @@ fun TestCameraScreen(
             }
         }
 
-        // Bottom live telemetry card
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -443,6 +452,19 @@ fun TestCameraScreen(
                         text = errorText!!,
                         color = AirScrollColors.Coral,
                         style = MaterialTheme.typography.bodySmall
+                    )
+                } else if (!isModelReady) {
+                    Text(
+                        text = "Loading hand tracking model…",
+                        color = AirScrollColors.Cyan,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Using ${deviceProfile.targetWidth}×${deviceProfile.targetHeight} · cap $effectiveFpsCap FPS",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AirScrollColors.TextSecondary
                     )
                 } else {
                     Row(

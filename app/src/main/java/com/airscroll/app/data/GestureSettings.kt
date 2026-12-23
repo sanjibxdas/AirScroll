@@ -1,6 +1,7 @@
 package com.airscroll.app.data
 
 import com.airscroll.app.gesture.GestureConfig
+import com.airscroll.app.tracking.EngineMode
 
 data class GestureSettings(
     val useFrontCamera: Boolean = true,
@@ -20,7 +21,11 @@ data class GestureSettings(
     val visualPulseFeedback: Boolean = true,
     /** If true, camera tracking pauses automatically outside [allowedPackages]. */
     val perAppFilterEnabled: Boolean = true,
-    val allowedPackages: Set<String> = DEFAULT_ALLOWED_PACKAGES
+    val allowedPackages: Set<String> = DEFAULT_ALLOWED_PACKAGES,
+    /** Inference backend: AUTO selects CPU on Android Go / Unisoc devices to avoid Mali GLES crashes. */
+    val engineMode: EngineMode = EngineMode.AUTO,
+    /** Target max FPS cap: 0 means device-recommended (20 on Go/Unisoc, 30 on standard). */
+    val fpsCap: Int = 0
 ) {
     fun toGestureConfig(): GestureConfig = GestureConfig(
         pinchThreshold = pinchThreshold,

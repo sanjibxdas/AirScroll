@@ -267,7 +267,11 @@ fun AppsFilterScreen(
                 items(filteredApps, key = { it.packageName }) { app ->
                     val checked = app.packageName in settings.allowedPackages
                     val bitmap = remember(app.packageName) {
-                        app.icon.toBitmap(width = 96, height = 96).asImageBitmap()
+                        try {
+                            app.icon.toBitmap(width = 96, height = 96).asImageBitmap()
+                        } catch (_: Throwable) {
+                            null
+                        }
                     }
                     Surface(
                         modifier = Modifier
@@ -292,14 +296,31 @@ fun AppsFilterScreen(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Image(
-                                bitmap = bitmap,
-                                contentDescription = app.label,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(AirScrollColors.Background)
-                            )
+                            if (bitmap != null) {
+                                Image(
+                                    bitmap = bitmap,
+                                    contentDescription = app.label,
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(AirScrollColors.Background)
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(AirScrollColors.Background),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Apps,
+                                        contentDescription = app.label,
+                                        tint = AirScrollColors.TextMuted,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(

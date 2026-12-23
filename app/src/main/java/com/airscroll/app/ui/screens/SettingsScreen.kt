@@ -36,6 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.airscroll.app.BuildConfig
 import com.airscroll.app.data.GestureSettings
+import com.airscroll.app.tracking.DeviceOptimizationProfile
+import com.airscroll.app.tracking.EngineMode
 import com.airscroll.app.ui.components.NeonCard
 import com.airscroll.app.ui.components.SectionHeader
 import com.airscroll.app.ui.theme.AirScrollColors
@@ -44,6 +46,7 @@ import kotlin.math.roundToInt
 @Composable
 fun SettingsScreen(
     settings: GestureSettings,
+    deviceProfile: DeviceOptimizationProfile,
     onUpdate: ((GestureSettings) -> GestureSettings) -> Unit,
     onResetDefaults: () -> Unit
 ) {
@@ -98,6 +101,46 @@ fun SettingsScreen(
                         onClick = { onUpdate { it.copy(useFrontCamera = false) } },
                         modifier = Modifier.weight(1f)
                     )
+                }
+            }
+        }
+
+        // Android Go / Unisoc Performance controls
+        item {
+            NeonCard {
+                SectionHeader(
+                    title = "Performance Engine",
+                    subtitle = "Auto selects ${deviceProfile.recommendedDelegateLabel} (${deviceProfile.summaryLabel}) to avoid GPU driver crashes"
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EngineMode.entries.forEach { mode ->
+                        LensChip(
+                            label = if (mode == EngineMode.AUTO) "Auto (${deviceProfile.recommendedDelegateLabel})" else mode.label,
+                            selected = settings.engineMode == mode,
+                            onClick = { onUpdate { it.copy(engineMode = mode) } },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Frame Rate Cap",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AirScrollColors.TextSecondary,
+                    fontWeight = FontWeight.Medium
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Auto (${deviceProfile.recommendedFpsCap})", 15 to "15 FPS", 20 to "20 FPS", 30 to "30 FPS")
+                        .forEach { (cap, label) ->
+                            LensChip(
+                                label = label,
+                                selected = settings.fpsCap == cap,
+                                onClick = { onUpdate { it.copy(fpsCap = cap) } },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                 }
             }
         }

@@ -14,6 +14,11 @@
     native <methods>;
 }
 
-# Keep CameraX & Lifecycle service classes
+# Keep CameraX, DataStore Preferences Protobuf, Coroutines & AirScroll models/services
 -keep class androidx.camera.** { *; }
+-keep class androidx.datastore.** { *; }
+-keep class kotlinx.coroutines.** { *; }
 -keep class com.airscroll.app.service.** { *; }
+-keep class com.airscroll.app.data.** { *; }
+-keep class com.airscroll.app.tracking.EngineMode { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod

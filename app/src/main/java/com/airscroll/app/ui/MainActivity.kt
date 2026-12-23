@@ -26,10 +26,14 @@ class MainActivity : ComponentActivity() {
         autoStartTrigger = intent?.getBooleanExtra(EXTRA_AUTO_START, false) == true
 
         val app = application as AirScrollApplication
+        val crashLog = app.readLastCrashLog()
         setContent {
             AirScrollTheme {
                 AirScrollApp(
                     settingsRepository = app.settingsRepository,
+                    deviceProfile = app.deviceProfile,
+                    initialCrashLog = crashLog,
+                    onDismissCrashLog = { app.clearLastCrashLog() },
                     autoStartTrigger = autoStartTrigger,
                     onAutoStartHandled = { autoStartTrigger = false }
                 )
