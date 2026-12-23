@@ -44,7 +44,6 @@ import io.github.neoruaa.glasmio.preference.GlasmioSwitchPreference
 import io.github.neoruaa.glasmio.scaffold.GlasmioContentUnavailableConfiguration
 import io.github.neoruaa.glasmio.scaffold.GlasmioContentUnavailableView
 import io.github.neoruaa.glasmio.scaffold.GlasmioPinnedListPage
-import io.github.neoruaa.glasmio.ui.GlasmioActivityIndicator
 import io.github.neoruaa.glasmio.ui.GlasmioButton
 import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
 import io.github.neoruaa.glasmio.ui.GlasmioCardTitle
@@ -173,8 +172,7 @@ fun AppsFilterScreen(
                     checked = settings.perAppFilterEnabled,
                     onCheckedChange = onToggleFilterEnabled,
                     rowClickable = true,
-                    showTopSeparator = false,
-                    switchOnTintColor = AirScrollColors.Cyan
+                    showTopSeparator = false
                 )
             }
         }
@@ -239,20 +237,12 @@ fun AppsFilterScreen(
         when {
             isLoading -> {
                 item(key = "apps-loading") {
-                    Box(
+                    GlasmioContentUnavailableView(
+                        configuration = GlasmioContentUnavailableConfiguration.loading("Loading apps…"),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(220.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            GlasmioActivityIndicator(color = AirScrollColors.Cyan, size = 30.dp)
-                            Text("Loading apps…", color = glassColors.secondaryContent)
-                        }
-                    }
+                            .padding(vertical = 48.dp)
+                    )
                 }
             }
 
@@ -320,8 +310,7 @@ fun AppsFilterScreen(
                             checked = checked,
                             onCheckedChange = { onTogglePackage(app.packageName) },
                             rowClickable = true,
-                            showTopSeparator = index > 0,
-                            switchOnTintColor = AirScrollColors.Cyan
+                            showTopSeparator = index > 0
                         )
                     }
                 }
