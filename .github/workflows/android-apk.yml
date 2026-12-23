@@ -68,12 +68,18 @@ jobs:
           elif [ -n "${{ inputs.release_tag }}" ]; then
             TAG="${{ inputs.release_tag }}"
           else
-            TAG="v1.0.${{ github.run_number }}"
+            TAG="v1.0.$((GITHUB_RUN_NUMBER + 10))"
           fi
           CLEAN_VER="${TAG#v}"
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${CLEAN_VER%%-*}"
+          MAJOR="${MAJOR:-1}"
+          MINOR="${MINOR:-0}"
+          PATCH="${PATCH:-0}"
+          VER_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "name=${CLEAN_VER}" >> "$GITHUB_OUTPUT"
-          echo "code=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
+          echo "code=${VER_CODE}" >> "$GITHUB_OUTPUT"
+          echo "Computed version: name=${CLEAN_VER} code=${VER_CODE}"
 
       - name: Build Debug & Release APKs
         env:
@@ -122,11 +128,14 @@ jobs:
           body: |
             ## AirScroll ${{ steps.version.outputs.tag }}
 
-            Hands-free scrolling for Android 13–15+ powered by on-device **MediaPipe Hand Landmarker** and Android Accessibility.
+            Hands-free scrolling for Android 13–15+ (ARM64, tuned for Android 15 Go / Poco C71) powered by on-device **MediaPipe Hand Landmarker** and Android Accessibility.
 
             ### Downloads
-            - **`AirScroll-${{ steps.version.outputs.tag }}-release.apk`** — optimized & shrunk release build (recommended)
-            - **`AirScroll-${{ steps.version.outputs.tag }}-debug.apk`** — debug build (can be installed side-by-side)
+            - **`AirScroll-${{ steps.version.outputs.tag }}-release.apk`** — permanently signed ARM64 release build (recommended)
+            - **`AirScroll-${{ steps.version.outputs.tag }}-debug.apk`** — debug build (installs side-by-side)
+
+            ### Updating from v1.0.0 / v1.0.1
+            If you previously installed `v1.0.1` (which used a temporary CI debug key), uninstall it **once** before installing `v1.0.3`. Starting with `v1.0.3`, all release APKs share a **permanent signing key**, so future updates install seamlessly right over the existing app!
 
             ### First-time Android 13–15 setup
             1. Install the APK.

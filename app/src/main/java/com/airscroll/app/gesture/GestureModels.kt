@@ -30,14 +30,16 @@ data class HandFrame(
 
 data class GestureConfig(
     val pinchThreshold: Float = 0.40f,
-    val swipeDistance: Float = 0.095f,
-    val cooldownMs: Long = 650L,
+    val swipeDistance: Float = 0.075f,
+    val cooldownMs: Long = 420L,
     val swipeDownEnabled: Boolean = true,
     val swipeHorizontalEnabled: Boolean = true,
     val playPauseEnabled: Boolean = true,
     val likeEnabled: Boolean = true,
-    val palmHoldMs: Long = 480L,
-    val peaceHoldMs: Long = 350L
+    val palmHoldMs: Long = 700L,
+    val peaceHoldMs: Long = 500L,
+    /** Suppresses pause/like poses briefly after any swipe so relaxing the hand never pauses the reel. */
+    val postSwipePoseGraceMs: Long = 1200L
 )
 
 data class GestureDebugState(

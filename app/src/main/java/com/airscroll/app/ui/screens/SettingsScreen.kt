@@ -132,7 +132,7 @@ fun SettingsScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0 to "Auto (${deviceProfile.recommendedFpsCap})", 15 to "15 FPS", 20 to "20 FPS", 30 to "30 FPS")
+                    listOf(0 to "Auto (Max)", 15 to "15 FPS", 20 to "20 FPS", 30 to "30 FPS")
                         .forEach { (cap, label) ->
                             LensChip(
                                 label = label,
@@ -170,7 +170,7 @@ fun SettingsScreen(
                     subtitle = "Lower = flick gently · Higher = deliberate hand motion",
                     valueLabel = "${(settings.swipeDistance * 100).roundToInt()}%",
                     value = settings.swipeDistance,
-                    valueRange = 0.05f..0.20f,
+                    valueRange = 0.04f..0.18f,
                     onValueChange = { v -> onUpdate { it.copy(swipeDistance = v) } }
                 )
 
@@ -178,11 +178,11 @@ fun SettingsScreen(
 
                 SettingSlider(
                     title = "Touch Swipe Duration",
-                    subtitle = "Speed of the simulated finger swipe on your display",
+                    subtitle = "Lower = ultra-fast reel fling on display",
                     valueLabel = "${settings.swipeDurationMs} ms",
                     value = settings.swipeDurationMs.toFloat(),
-                    valueRange = 140f..400f,
-                    onValueChange = { v -> onUpdate { it.copy(swipeDurationMs = (v / 10f).roundToInt() * 10L) } }
+                    valueRange = 80f..320f,
+                    onValueChange = { v -> onUpdate { it.copy(swipeDurationMs = (v / 5f).roundToInt() * 5L) } }
                 )
 
                 HorizontalDivider(color = AirScrollColors.Border, modifier = Modifier.padding(vertical = 10.dp))
@@ -192,8 +192,8 @@ fun SettingsScreen(
                     subtitle = "Prevents one swipe from accidentally skipping two reels",
                     valueLabel = "${settings.cooldownMs} ms",
                     value = settings.cooldownMs.toFloat(),
-                    valueRange = 300f..1800f,
-                    onValueChange = { v -> onUpdate { it.copy(cooldownMs = (v / 50f).roundToInt() * 50L) } }
+                    valueRange = 200f..1400f,
+                    onValueChange = { v -> onUpdate { it.copy(cooldownMs = (v / 20f).roundToInt() * 20L) } }
                 )
             }
         }
@@ -221,13 +221,13 @@ fun SettingsScreen(
                 )
                 ToggleRow(
                     title = "Play / Pause (Single Tap)",
-                    subtitle = "Hold an open palm steady briefly",
+                    subtitle = "Hold all 4 fingers upright, straight & aligned",
                     checked = settings.playPauseEnabled,
                     onCheckedChange = { c -> onUpdate { it.copy(playPauseEnabled = c) } }
                 )
                 ToggleRow(
                     title = "Like (Double Tap)",
-                    subtitle = "Hold a peace sign (✌️) briefly",
+                    subtitle = "Hold upright peace sign (✌️) straight",
                     checked = settings.likeEnabled,
                     onCheckedChange = { c -> onUpdate { it.copy(likeEnabled = c) } }
                 )

@@ -18,6 +18,7 @@ data class DeviceOptimizationProfile(
     val recommendedFpsCap: Int,
     val targetWidth: Int,
     val targetHeight: Int,
+    val inferenceMaxLongSide: Int,
     val summaryLabel: String
 )
 
@@ -58,10 +59,13 @@ object DeviceProfile {
             isUnisocOrBudgetGpu = isUnisoc,
             useLightweightPipeline = lightweight,
             recommendedDelegateLabel = if (lightweight) "CPU" else "GPU",
-            recommendedFpsCap = if (lightweight) 20 else 30,
-            targetWidth = if (lightweight) 320 else 480,
-            targetHeight = if (lightweight) 240 else 640,
-            summaryLabel = if (lightweight) "$reason · CPU · Low RAM" else "High Performance"
+            // 0 = Auto (uncapped, processes every latest frame as fast as the chip finishes)
+            recommendedFpsCap = 0,
+            targetWidth = 320,
+            targetHeight = 240,
+            // 192x256 upright matches MediaPipe palm detector (192x192) closely -> minimal CPU resize cost
+            inferenceMaxLongSide = if (lightweight) 256 else 320,
+            summaryLabel = if (lightweight) "$reason · Light CPU · Fast" else "High Performance"
         )
     }
 }

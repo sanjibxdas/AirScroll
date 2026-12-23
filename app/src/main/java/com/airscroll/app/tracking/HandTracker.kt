@@ -2,6 +2,9 @@ package com.airscroll.app.tracking
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.os.SystemClock
 import android.util.Log
 import androidx.camera.core.ImageProxy
@@ -11,22 +14,23 @@ import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
-import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarkerResult
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Wraps MediaPipe HandLandmarker in LIVE_STREAM mode with:
- * - Android Go / Unisoc safe delegate selection (CPU XNNPACK avoids Mali-G57 GLES crashes)
- * - Zero-allocation reusable bitmaps & row scratch buffer
- * - Configurable FPS cap throttling for cool, low-RAM background execution
- * - Synchronized native lifecycle + watchdog so callbacks can never deadlock or UAF
+ * Wraps MediaPipe HandLandmarker in LIVE_STREAM mode using the official Google sample
+ * pre-rotation pipeline:
+ * 1) Rotate & front-mirror the raw camera frame into a compact upright portrait Bitmap
+ *    matching PreviewView 1:1 (e.g. 192x256 on Android Go / Unisoc, 240x320 on standard).
+ * 2) Pass that upright Bitmap directly to detectAsync() with NO ImageProcessingOptions so
+ *    returned normalized landmarks [0..1] align pixel-for-pixel with the camera preview.
+ * 3) Tune presence/tracking thresholds so MediaPipe stays in fast single-network tracking mode.
  */
 class HandTracker(
     private val context: Context,
-    private val onResult: (handFrame: HandFrame?, fps: Int, delegateName: String) -> Unit,
+    private val onResult: (handFrame: HandFrame?, fps: Int, delegateName: String, frameAspectRatio: Float) -> Unit,
     private val onError: (String) -> Unit
 ) {
     private val landmarkerLock = Any()
@@ -41,6 +45,12 @@ class HandTracker(
     @Volatile
     private var minFrameIntervalMs: Long = 0L
 
+    @Volatile
+    private var maxInferenceLongSide: Int = 256
+
+    @Volatile
+    private var lastFrameAspectRatio: Float = 3f / 4f
+
     private var lastDispatchedWallMs: Long = 0L
     private var lastAcceptedFrameMs: Long = 0L
     private var lastTimestampMs: Long = 0L
@@ -49,9 +59,14 @@ class HandTracker(
     private var fpsWindowStartMs = SystemClock.elapsedRealtime()
     private var currentFps = 0
 
-    private var reusableBitmap: Bitmap? = null
+    // Pre-allocated buffers for zero steady-state GC pauses on 3GB Go Edition phones
+    private var rawBitmap: Bitmap? = null
     private var paddedBitmap: Bitmap? = null
     private var rowPixelScratch: IntArray? = null
+    private var uprightBitmap: Bitmap? = null
+    private var uprightCanvas: Canvas? = null
+    private val transformMatrix = Matrix()
+    private val blitPaint = Paint().apply { isFilterBitmap = true }
 
     fun setFpsCap(fpsCap: Int) {
         minFrameIntervalMs = if (fpsCap > 0) (1000L / fpsCap.coerceIn(8, 30)) else 0L
@@ -59,6 +74,8 @@ class HandTracker(
 
     fun init(engineMode: EngineMode, deviceProfile: DeviceOptimizationProfile): Boolean {
         if (isClosed.get()) return false
+        maxInferenceLongSide = deviceProfile.inferenceMaxLongSide
+
         val orderedDelegates = when (engineMode) {
             EngineMode.CPU -> listOf(Delegate.CPU)
             EngineMode.GPU -> listOf(Delegate.GPU, Delegate.CPU)
@@ -107,11 +124,13 @@ class HandTracker(
                 .setModelAssetPath(MODEL_ASSET_PATH)
                 .build()
 
+            // Slightly lower presence/tracking thresholds keep MediaPipe in fast crop-only tracking
+            // instead of repeatedly re-running the heavy full-frame palm detector (big FPS boost).
             val options = HandLandmarker.HandLandmarkerOptions.builder()
                 .setBaseOptions(baseOptions)
-                .setMinHandDetectionConfidence(0.55f)
-                .setMinHandPresenceConfidence(0.50f)
-                .setMinTrackingConfidence(0.50f)
+                .setMinHandDetectionConfidence(0.50f)
+                .setMinHandPresenceConfidence(0.32f)
+                .setMinTrackingConfidence(0.30f)
                 .setNumHands(1)
                 .setRunningMode(RunningMode.LIVE_STREAM)
                 .setResultListener(::handleResult)
@@ -139,18 +158,17 @@ class HandTracker(
 
     /**
      * Analyzes a CameraX RGBA_8888 ImageProxy frame asynchronously.
-     * Always closes [imageProxy] in a finally block.
+     * Pre-rotates and front-mirrors directly into a compact upright Bitmap so MediaPipe
+     * returns pixel-aligned normalized coordinates without ImageProcessingOptions rotation bugs.
      */
     fun analyzeFrame(imageProxy: ImageProxy, isFrontCamera: Boolean) {
         try {
             if (isClosed.get()) return
             val nowElapsed = SystemClock.elapsedRealtime()
 
-            // Respect FPS cap before doing any pixel copy work (saves CPU/battery on Go devices)
             val interval = minFrameIntervalMs
             if (interval > 0L && (nowElapsed - lastAcceptedFrameMs) < interval) return
 
-            // Watchdog: reset busy flag if an async driver callback ever got dropped
             if (isProcessing.get() && (nowElapsed - lastDispatchedWallMs) > WATCHDOG_RESET_MS) {
                 isProcessing.set(false)
             }
@@ -159,11 +177,14 @@ class HandTracker(
             mirrorHorizontally = isFrontCamera
             val rotationDegrees = imageProxy.imageInfo.rotationDegrees
 
-            val bitmap = copyRgbaToBitmap(imageProxy)
-            if (bitmap == null) {
+            val src = copyRgbaToBitmap(imageProxy)
+            if (src == null) {
                 isProcessing.set(false)
                 return
             }
+
+            val dst = renderUprightFrame(src, rotationDegrees, isFrontCamera)
+            lastFrameAspectRatio = dst.width.toFloat() / dst.height.toFloat().coerceAtLeast(1f)
 
             val nowUptime = SystemClock.uptimeMillis()
             val timestampMs = if (nowUptime <= lastTimestampMs) lastTimestampMs + 1L else nowUptime
@@ -171,17 +192,15 @@ class HandTracker(
             lastAcceptedFrameMs = nowElapsed
             lastDispatchedWallMs = nowElapsed
 
-            val mpImage = BitmapImageBuilder(bitmap).build()
-            val processingOptions = ImageProcessingOptions.builder()
-                .setRotationDegrees(rotationDegrees)
-                .build()
+            val mpImage = BitmapImageBuilder(dst).build()
 
             val dispatched = synchronized(landmarkerLock) {
                 val lm = handLandmarker
                 if (lm == null || isClosed.get()) {
                     false
                 } else {
-                    lm.detectAsync(mpImage, processingOptions, timestampMs)
+                    // No ImageProcessingOptions needed: dst is already upright & mirrored
+                    lm.detectAsync(mpImage, timestampMs)
                     true
                 }
             }
@@ -196,6 +215,47 @@ class HandTracker(
         }
     }
 
+    private fun renderUprightFrame(
+        src: Bitmap,
+        rotationDegrees: Int,
+        mirrorFrontCamera: Boolean
+    ): Bitmap {
+        val dims = FrameTransform.uprightDimensions(
+            srcWidth = src.width,
+            srcHeight = src.height,
+            rotationDegrees = rotationDegrees,
+            maxLongSide = maxInferenceLongSide
+        )
+        val normRot = ((rotationDegrees % 360) + 360) % 360
+        val swapped = normRot == 90 || normRot == 270
+        val rotW = if (swapped) src.height else src.width
+        val rotH = if (swapped) src.width else src.height
+        val scaleX = dims.width.toFloat() / rotW.toFloat()
+        val scaleY = dims.height.toFloat() / rotH.toFloat()
+
+        val dst = uprightBitmap?.takeIf { it.width == dims.width && it.height == dims.height }
+            ?: Bitmap.createBitmap(dims.width, dims.height, Bitmap.Config.ARGB_8888).also {
+                uprightBitmap?.recycle()
+                uprightBitmap = it
+                uprightCanvas = Canvas(it)
+            }
+        val canvas = uprightCanvas ?: Canvas(dst).also { uprightCanvas = it }
+
+        transformMatrix.reset()
+        transformMatrix.postTranslate(-src.width * 0.5f, -src.height * 0.5f)
+        if (normRot != 0) {
+            transformMatrix.postRotate(normRot.toFloat())
+        }
+        transformMatrix.postScale(
+            if (mirrorFrontCamera) -scaleX else scaleX,
+            scaleY
+        )
+        transformMatrix.postTranslate(dims.width * 0.5f, dims.height * 0.5f)
+
+        canvas.drawBitmap(src, transformMatrix, blitPaint)
+        return dst
+    }
+
     private fun copyRgbaToBitmap(imageProxy: ImageProxy): Bitmap? {
         val plane = imageProxy.planes.firstOrNull() ?: return null
         val buffer = plane.buffer
@@ -207,10 +267,10 @@ class HandTracker(
         val rowPadding = rowStride - pixelStride * width
 
         return if (rowPadding == 0) {
-            val target = reusableBitmap?.takeIf { it.width == width && it.height == height }
+            val target = rawBitmap?.takeIf { it.width == width && it.height == height }
                 ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
-                    reusableBitmap?.recycle()
-                    reusableBitmap = it
+                    rawBitmap?.recycle()
+                    rawBitmap = it
                 }
             target.copyPixelsFromBuffer(buffer)
             target
@@ -222,10 +282,10 @@ class HandTracker(
                     paddedBitmap = it
                 }
             src.copyPixelsFromBuffer(buffer)
-            val cropped = reusableBitmap?.takeIf { it.width == width && it.height == height }
+            val cropped = rawBitmap?.takeIf { it.width == width && it.height == height }
                 ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
-                    reusableBitmap?.recycle()
-                    reusableBitmap = it
+                    rawBitmap?.recycle()
+                    rawBitmap = it
                 }
             val scratch = rowPixelScratch?.takeIf { it.size == width }
                 ?: IntArray(width).also { rowPixelScratch = it }
@@ -242,21 +302,24 @@ class HandTracker(
             if (isClosed.get()) return
             updateFps()
 
+            val aspect = lastFrameAspectRatio
             val hands = result.landmarks()
             if (hands.isEmpty() || hands.first().size < 21) {
-                onResult(null, currentFps, delegateName)
+                onResult(null, currentFps, delegateName, aspect)
                 return
             }
 
-            val rawLandmarks = hands.first()
-            val mirror = mirrorHorizontally
-            val normalizedPoints = rawLandmarks.map { landmark ->
-                val x = if (mirror) (1f - landmark.x()) else landmark.x()
-                Point2D(x = x.coerceIn(0f, 1f), y = landmark.y().coerceIn(0f, 1f))
+            // Landmarks are already in exact upright, selfie-mirrored display coordinates!
+            val normalizedPoints = hands.first().map { landmark ->
+                Point2D(
+                    x = landmark.x().coerceIn(0f, 1f),
+                    y = landmark.y().coerceIn(0f, 1f)
+                )
             }
 
             val rawHandedness = result.handedness().firstOrNull()?.firstOrNull()?.categoryName() ?: "Hand"
-            val handedness = if (mirror) {
+            // On a selfie-mirrored upright bitmap, MediaPipe reports mirrored handedness labels
+            val handedness = if (mirrorHorizontally) {
                 when (rawHandedness) {
                     "Left" -> "Right"
                     "Right" -> "Left"
@@ -273,7 +336,8 @@ class HandTracker(
                     timestampMs = result.timestampMs()
                 ),
                 currentFps,
-                delegateName
+                delegateName,
+                aspect
             )
         } finally {
             isProcessing.set(false)
@@ -299,10 +363,13 @@ class HandTracker(
             } catch (_: Throwable) {
             }
             handLandmarker = null
-            reusableBitmap?.recycle()
-            reusableBitmap = null
+            rawBitmap?.recycle()
+            rawBitmap = null
             paddedBitmap?.recycle()
             paddedBitmap = null
+            uprightBitmap?.recycle()
+            uprightBitmap = null
+            uprightCanvas = null
             rowPixelScratch = null
         }
     }

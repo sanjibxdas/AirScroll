@@ -532,14 +532,14 @@ fun HomeScreen(
                 GestureGuideRow(
                     icon = Icons.Rounded.PauseCircle,
                     title = "Play / Pause · Single Tap",
-                    description = "Show an open palm and hold steady briefly",
+                    description = "Hold all 4 fingers upright, straight & aligned (relaxed hands ignored)",
                     enabled = settings.playPauseEnabled,
                     accent = AirScrollColors.Emerald
                 )
                 GestureGuideRow(
                     icon = Icons.Rounded.Favorite,
                     title = "Like · Double Tap",
-                    description = "Show a peace sign (✌️) and hold briefly",
+                    description = "Hold upright peace sign (✌️) straight briefly",
                     enabled = settings.likeEnabled,
                     accent = Color(0xFFF43F5E)
                 )

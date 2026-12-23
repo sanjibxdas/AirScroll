@@ -46,7 +46,17 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class GestureTrackingService : LifecycleService() {
 
-    private val cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+    private val cameraExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+        Thread({
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_MORE_FAVORABLE)
+            } catch (_: Throwable) {
+            }
+            runnable.run()
+        }, "AirScroll-Inference").apply {
+            isDaemon = true
+        }
+    }
     private val gestureRecognizer = GestureRecognizer()
     private val isTrackerInitializing = AtomicBoolean(false)
 
@@ -146,13 +156,12 @@ class GestureTrackingService : LifecycleService() {
 
         cameraExecutor.execute {
             try {
-                // Close any previous engine instance when user switched CPU/GPU mode
                 handTracker?.close()
                 handTracker = null
 
                 val tracker = HandTracker(
                     context = applicationContext,
-                    onResult = { frame, fps, _ ->
+                    onResult = { frame, fps, _, _ ->
                         RuntimeState.setFps(fps)
                         val currentSettings = latestSettings
                         val output = if (frame != null) {

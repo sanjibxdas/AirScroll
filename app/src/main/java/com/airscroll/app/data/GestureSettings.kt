@@ -8,11 +8,11 @@ data class GestureSettings(
     /** Pinch ring threshold normalized by hand scale (higher = easier to trigger ring). */
     val pinchThreshold: Float = 0.40f,
     /** Normalized frame distance required while pinched to fire a swipe immediately. */
-    val swipeDistance: Float = 0.095f,
-    /** Real touch swipe stroke duration on screen in milliseconds. */
-    val swipeDurationMs: Long = 240L,
+    val swipeDistance: Float = 0.075f,
+    /** Real touch swipe stroke duration on screen in milliseconds (lower = faster fling). */
+    val swipeDurationMs: Long = 125L,
     /** Cooldown between consecutive gesture triggers in milliseconds. */
-    val cooldownMs: Long = 650L,
+    val cooldownMs: Long = 420L,
     val swipeDownEnabled: Boolean = true,
     val swipeHorizontalEnabled: Boolean = true,
     val playPauseEnabled: Boolean = true,
@@ -24,7 +24,7 @@ data class GestureSettings(
     val allowedPackages: Set<String> = DEFAULT_ALLOWED_PACKAGES,
     /** Inference backend: AUTO selects CPU on Android Go / Unisoc devices to avoid Mali GLES crashes. */
     val engineMode: EngineMode = EngineMode.AUTO,
-    /** Target max FPS cap: 0 means device-recommended (20 on Go/Unisoc, 30 on standard). */
+    /** Target max FPS cap: 0 means uncapped (maximum smooth speed supported by device). */
     val fpsCap: Int = 0
 ) {
     fun toGestureConfig(): GestureConfig = GestureConfig(

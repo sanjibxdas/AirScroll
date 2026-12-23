@@ -55,9 +55,9 @@ class SettingsRepository(private val context: Context) {
         return GestureSettings(
             useFrontCamera = prefs[Keys.USE_FRONT_CAMERA] ?: true,
             pinchThreshold = prefs[Keys.PINCH_THRESHOLD] ?: 0.40f,
-            swipeDistance = prefs[Keys.SWIPE_DISTANCE] ?: 0.095f,
-            swipeDurationMs = prefs[Keys.SWIPE_DURATION_MS] ?: 240L,
-            cooldownMs = prefs[Keys.COOLDOWN_MS] ?: 650L,
+            swipeDistance = prefs[Keys.SWIPE_DISTANCE] ?: 0.075f,
+            swipeDurationMs = prefs[Keys.SWIPE_DURATION_MS] ?: 125L,
+            cooldownMs = prefs[Keys.COOLDOWN_MS] ?: 420L,
             swipeDownEnabled = prefs[Keys.SWIPE_DOWN_ENABLED] ?: true,
             swipeHorizontalEnabled = prefs[Keys.SWIPE_HORIZONTAL_ENABLED] ?: true,
             playPauseEnabled = prefs[Keys.PLAY_PAUSE_ENABLED] ?: true,

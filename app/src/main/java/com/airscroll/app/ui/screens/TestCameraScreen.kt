@@ -1,7 +1,9 @@
 package com.airscroll.app.ui.screens
 
+import android.os.Process
 import android.os.SystemClock
 import android.util.Size
+import android.view.Surface
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -41,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -126,17 +129,29 @@ fun TestCameraScreen(
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
+    val analyzerExecutor = remember {
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread({
+                try {
+                    Process.setThreadPriority(Process.THREAD_PRIORITY_MORE_FAVORABLE)
+                } catch (_: Throwable) {
+                }
+                runnable.run()
+            }, "AirScroll-TestCam").apply { isDaemon = true }
+        }
+    }
     val recognizer = remember { GestureRecognizer(settings.toGestureConfig()) }
     val previewView = remember {
         PreviewView(context).apply {
-            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            // Hardware SurfaceView overlay (zero GPU copy vs TextureView) — much smoother on Mali-G57 MP1
+            implementationMode = PreviewView.ImplementationMode.PERFORMANCE
             scaleType = PreviewView.ScaleType.FIT_CENTER
         }
     }
 
     var debugState by remember { mutableStateOf(GestureDebugState()) }
     var fps by remember { mutableIntStateOf(0) }
+    var frameAspectRatio by remember { mutableFloatStateOf(3f / 4f) }
     var delegateName by remember { mutableStateOf(deviceProfile.recommendedDelegateLabel) }
     var isModelReady by remember { mutableStateOf(false) }
     var lastTriggered by remember { mutableStateOf<GestureAction?>(null) }
@@ -150,7 +165,7 @@ fun TestCameraScreen(
     LaunchedEffect(lastTriggeredAt) {
         if (lastTriggeredAt > 0L) {
             flashActive = true
-            delay(1100L)
+            delay(1000L)
             flashActive = false
         }
     }
@@ -162,9 +177,12 @@ fun TestCameraScreen(
     val tracker = remember {
         HandTracker(
             context = context.applicationContext,
-            onResult = { frame, currentFps, delegate ->
-                fps = currentFps
-                delegateName = delegate
+            onResult = { frame, currentFps, delegate, aspect ->
+                if (fps != currentFps) fps = currentFps
+                if (delegateName != delegate) delegateName = delegate
+                if (aspect > 0.2f && kotlin.math.abs(frameAspectRatio - aspect) > 0.01f) {
+                    frameAspectRatio = aspect
+                }
                 val output = if (frame != null) {
                     recognizer.processFrame(frame)
                 } else {
@@ -186,7 +204,6 @@ fun TestCameraScreen(
         tracker.setFpsCap(effectiveFpsCap)
     }
 
-    // Initialize MediaPipe off the main thread so eMMC/Go devices never freeze or ANR
     LaunchedEffect(settings.engineMode) {
         isModelReady = false
         errorText = null
@@ -198,7 +215,6 @@ fun TestCameraScreen(
         }
     }
 
-    // Release background camera while Live Test is active; clean up safely on exit
     DisposableEffect(Unit) {
         RuntimeState.setTestScreenOpen(true)
         onDispose {
@@ -212,7 +228,6 @@ fun TestCameraScreen(
         }
     }
 
-    // Rebind CameraX whenever user flips front/rear camera
     LaunchedEffect(settings.useFrontCamera) {
         errorText = null
         val future = ProcessCameraProvider.getInstance(context)
@@ -231,12 +246,15 @@ fun TestCameraScreen(
                     .requireLensFacing(lensFacing)
                     .build()
 
+                val targetRotation = previewView.display?.rotation ?: Surface.ROTATION_0
+
                 val previewResolution = ResolutionSelector.Builder()
                     .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                     .build()
 
                 val preview = Preview.Builder()
                     .setResolutionSelector(previewResolution)
+                    .setTargetRotation(targetRotation)
                     .build()
                     .also {
                         it.setSurfaceProvider(previewView.surfaceProvider)
@@ -254,6 +272,7 @@ fun TestCameraScreen(
 
                 val imageAnalysis = ImageAnalysis.Builder()
                     .setResolutionSelector(resolutionSelector)
+                    .setTargetRotation(targetRotation)
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .build()
@@ -271,7 +290,7 @@ fun TestCameraScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize().background(AirScrollColors.Background)) {
-        // Keep PreviewView and skeleton overlay in identical 3:4 portrait frame for exact landmark alignment
+        // PreviewView and Canvas share the exact upright frame aspect ratio for pixel-locked landmarks
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -281,7 +300,7 @@ fun TestCameraScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(3f / 4f)
+                    .aspectRatio(frameAspectRatio.coerceIn(0.45f, 1.5f))
             ) {
                 AndroidView(
                     factory = { previewView },
@@ -462,7 +481,7 @@ fun TestCameraScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Using ${deviceProfile.targetWidth}×${deviceProfile.targetHeight} · cap $effectiveFpsCap FPS",
+                        text = "Lightweight ${deviceProfile.inferenceMaxLongSide}px upright pipeline ready",
                         style = MaterialTheme.typography.bodySmall,
                         color = AirScrollColors.TextSecondary
                     )
@@ -479,10 +498,10 @@ fun TestCameraScreen(
                                 } else {
                                     "Ring locked · Move ${debugState.dominantAxis.ifBlank { "hand" }}"
                                 }
-                                HandPose.OPEN_PALM -> "Open palm · Hold for Play/Pause"
+                                HandPose.OPEN_PALM -> "Aligned palm · Hold to Play/Pause"
                                 HandPose.PEACE_SIGN -> "Peace sign · Hold to Like"
                                 HandPose.NONE -> if (debugState.isHandDetected) {
-                                    "Hand detected · Pinch thumb + index"
+                                    "Hand locked · Pinch ring to scroll"
                                 } else {
                                     "Show your left or right hand"
                                 }
@@ -504,7 +523,7 @@ fun TestCameraScreen(
                         } else if (lastTriggered != null) {
                             "Last detected: ${lastTriggered!!.label}"
                         } else {
-                            "Dry-run preview — gestures shown here won't hijack your screen."
+                            "Relaxed or downward hands are ignored automatically."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = AirScrollColors.TextSecondary

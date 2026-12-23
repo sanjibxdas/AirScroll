@@ -53,39 +53,39 @@ class AirScrollAccessibilityService : AccessibilityService() {
         val bounds = getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
         val w = bounds.width().toFloat().coerceAtLeast(100f)
         val h = bounds.height().toFloat().coerceAtLeast(100f)
-        val duration = swipeDurationMs.coerceIn(120L, 450L)
+        val duration = swipeDurationMs.coerceIn(75L, 350L)
 
         val gesture = when (action) {
             GestureAction.SWIPE_UP -> buildSwipe(
                 startX = w * 0.50f,
-                startY = h * 0.78f,
+                startY = h * 0.82f,
                 endX = w * 0.50f,
-                endY = h * 0.20f,
+                endY = h * 0.16f,
                 durationMs = duration
             )
 
             GestureAction.SWIPE_DOWN -> buildSwipe(
                 startX = w * 0.50f,
-                startY = h * 0.22f,
+                startY = h * 0.18f,
                 endX = w * 0.50f,
-                endY = h * 0.80f,
+                endY = h * 0.84f,
                 durationMs = duration
             )
 
             GestureAction.SWIPE_LEFT -> buildSwipe(
-                startX = w * 0.84f,
+                startX = w * 0.86f,
                 startY = h * 0.50f,
-                endX = w * 0.16f,
+                endX = w * 0.14f,
                 endY = h * 0.50f,
-                durationMs = duration.coerceAtMost(320L)
+                durationMs = duration.coerceAtMost(220L)
             )
 
             GestureAction.SWIPE_RIGHT -> buildSwipe(
-                startX = w * 0.16f,
+                startX = w * 0.14f,
                 startY = h * 0.50f,
-                endX = w * 0.84f,
+                endX = w * 0.86f,
                 endY = h * 0.50f,
-                durationMs = duration.coerceAtMost(320L)
+                durationMs = duration.coerceAtMost(220L)
             )
 
             GestureAction.PLAY_PAUSE -> buildTap(
@@ -125,7 +125,7 @@ class AirScrollAccessibilityService : AccessibilityService() {
     private fun buildTap(x: Float, y: Float): GestureDescription {
         val path = Path().apply { moveTo(x, y) }
         return GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0L, 45L))
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, 40L))
             .build()
     }
 
@@ -133,8 +133,8 @@ class AirScrollAccessibilityService : AccessibilityService() {
         val path1 = Path().apply { moveTo(x, y) }
         val path2 = Path().apply { moveTo(x, y) }
         return GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path1, 0L, 40L))
-            .addStroke(GestureDescription.StrokeDescription(path2, 130L, 40L))
+            .addStroke(GestureDescription.StrokeDescription(path1, 0L, 35L))
+            .addStroke(GestureDescription.StrokeDescription(path2, 115L, 35L))
             .build()
     }
 
@@ -145,12 +145,12 @@ class AirScrollAccessibilityService : AccessibilityService() {
             if (!vibrator.hasVibrator()) return
             val effect = when (action) {
                 GestureAction.LIKE -> VibrationEffect.createWaveform(
-                    longArrayOf(0L, 28L, 45L, 38L),
-                    intArrayOf(0, 180, 0, 220),
+                    longArrayOf(0L, 22L, 38L, 28L),
+                    intArrayOf(0, 175, 0, 215),
                     -1
                 )
-                GestureAction.PLAY_PAUSE -> VibrationEffect.createOneShot(45L, 170)
-                else -> VibrationEffect.createOneShot(28L, 140)
+                GestureAction.PLAY_PAUSE -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_HEAVY_CLICK)
+                else -> VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK)
             }
             vibrator.vibrate(effect)
         } catch (_: Throwable) {
