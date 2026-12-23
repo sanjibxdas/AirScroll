@@ -1,70 +1,50 @@
 package com.airscroll.app.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccessibilityNew
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.PanTool
-import androidx.compose.material.icons.rounded.PauseCircle
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.SwapHoriz
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.airscroll.app.R
@@ -72,14 +52,36 @@ import com.airscroll.app.data.GestureSettings
 import com.airscroll.app.gesture.GestureAction
 import com.airscroll.app.tracking.DeviceOptimizationProfile
 import com.airscroll.app.tracking.TrackingStatus
-import com.airscroll.app.ui.components.NeonCard
-import com.airscroll.app.ui.components.SectionHeader
-import com.airscroll.app.ui.components.StatusChip
 import com.airscroll.app.ui.components.StatusDot
 import com.airscroll.app.ui.theme.AirScrollColors
+import com.kyant.capsule.ContinuousRoundedRectangle
+import com.kyant.shapes.Capsule
+import io.github.neoruaa.glasmio.core.IosCardGroupSpacing
+import io.github.neoruaa.glasmio.core.IosTypography
+import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.glass.GlassEmphasis
+import io.github.neoruaa.glasmio.glass.GlassSurface
+import io.github.neoruaa.glasmio.icons.SfIcon
+import io.github.neoruaa.glasmio.scaffold.GlasmioPinnedListPage
+import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
+import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
+import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
+import io.github.neoruaa.glasmio.ui.GlasmioButton
+import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
+import io.github.neoruaa.glasmio.ui.GlasmioCard
+import io.github.neoruaa.glasmio.ui.GlasmioCardTitle
+import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
+import io.github.neoruaa.glasmio.ui.GlasmioGroupedTableFooter
+import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import io.github.neoruaa.glasmio.ui.GlasmioMenu
+import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
+import io.github.neoruaa.glasmio.ui.GlasmioMenuSeparator
 
 @Composable
 fun HomeScreen(
+    listState: LazyListState,
+    bottomPadding: Dp,
     isServiceRunning: Boolean,
     status: TrackingStatus,
     statusMessage: String,
@@ -99,13 +101,27 @@ fun HomeScreen(
     onRequestNotifications: () -> Unit,
     onOpenAccessibility: () -> Unit,
     onOpenAppInfo: () -> Unit,
-    onOpenLiveTest: () -> Unit
+    onOpenLiveTest: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     val context = LocalContext.current
+    val glassColors = LocalGlassColors.current
+    var menuExpanded by remember { mutableStateOf(false) }
+    var showRestrictedDialog by remember { mutableStateOf(false) }
+    var showCrashDialog by remember { mutableStateOf(false) }
+
+    val copyCrashLog: () -> Unit = {
+        if (!lastCrashLog.isNullOrBlank()) {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText("AirScroll Crash Log", lastCrashLog))
+            Toast.makeText(context, "Crash log copied", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     val infiniteTransition = rememberInfiniteTransition(label = "pulse")
     val pulseScale by infiniteTransition.animateFloat(
         initialValue = 1f,
-        targetValue = if (isServiceRunning) 1.09f else 1.02f,
+        targetValue = if (isServiceRunning) 1.10f else 1.02f,
         animationSpec = infiniteRepeatable(
             animation = tween(1400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
@@ -113,63 +129,92 @@ fun HomeScreen(
         label = "pulseScale"
     )
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Optional crash log card (only appears if a previous crash was captured locally)
-        if (!lastCrashLog.isNullOrBlank()) {
-            item {
-                NeonCard(
-                    borderColor = AirScrollColors.Coral.copy(alpha = 0.6f),
-                    backgroundColor = AirScrollColors.Coral.copy(alpha = 0.08f)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.BugReport,
-                            contentDescription = null,
-                            tint = AirScrollColors.Coral,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Previous Crash Captured",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = AirScrollColors.Coral,
-                            fontWeight = FontWeight.SemiBold
-                        )
+    val subtitleText = if (deviceProfile.useLightweightPipeline) {
+        deviceProfile.summaryLabel
+    } else {
+        "Touch-free air gestures · On-device"
+    }
+
+    GlasmioPinnedListPage(
+        title = "AirScroll",
+        subtitle = subtitleText,
+        listState = listState,
+        bottomPadding = bottomPadding,
+        backgroundBrush = AirScrollColors.AmbientGlassBrush,
+        verticalArrangement = Arrangement.spacedBy(IosCardGroupSpacing),
+        actions = {
+            GlasmioMenu(
+                expanded = menuExpanded,
+                onExpandedChange = { menuExpanded = it },
+                itemCount = 4,
+                separatorCount = 1,
+                anchor = { open ->
+                    GlasmioIconButton(onClick = open) {
+                        SfIcon("ellipsis", contentDescription = "Quick actions")
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = lastCrashLog.lineSequence().take(6).joinToString("\n"),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = AirScrollColors.TextSecondary
+                }
+            ) { backdrop, close ->
+                GlasmioMenuItem(
+                    title = "Live Camera Test",
+                    onClick = { close(); onOpenLiveTest() },
+                    systemName = "camera.fill",
+                    backdrop = backdrop
+                )
+                GlasmioMenuItem(
+                    title = "Tune & Speed",
+                    onClick = { close(); onOpenSettings() },
+                    systemName = "slider.horizontal.3",
+                    backdrop = backdrop
+                )
+                GlasmioMenuSeparator()
+                GlasmioMenuItem(
+                    title = "App Info",
+                    onClick = { close(); onOpenAppInfo() },
+                    systemName = "info.circle",
+                    backdrop = backdrop
+                )
+                GlasmioMenuItem(
+                    title = "Accessibility Settings",
+                    onClick = { close(); onOpenAccessibility() },
+                    systemName = "accessibility",
+                    backdrop = backdrop
+                )
+            }
+        }
+    ) {
+        // Optional crash log card (appears only if a previous crash was recorded locally)
+        if (!lastCrashLog.isNullOrBlank()) {
+            item(key = "home-crash-log") {
+                GlasmioGroupedList {
+                    GlasmioListRow(
+                        title = "Previous Crash Captured",
+                        subtitle = lastCrashLog.lineSequence().take(3).joinToString(" · "),
+                        systemName = "exclamationmark.triangle.fill",
+                        titleColor = AirScrollColors.Coral,
+                        onClick = { showCrashDialog = true },
+                        showTopSeparator = false
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GlasmioButton(
                             onClick = onDismissCrashLog,
                             modifier = Modifier.weight(1f),
-                            border = BorderStroke(1.dp, AirScrollColors.Border)
+                            size = GlasmioButtonSize.Medium
                         ) {
-                            Text("Dismiss", color = AirScrollColors.TextSecondary)
+                            Text("Dismiss")
                         }
-                        Button(
-                            onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                cm?.setPrimaryClip(ClipData.newPlainText("AirScroll Crash Log", lastCrashLog))
-                                Toast.makeText(context, "Crash log copied", Toast.LENGTH_SHORT).show()
-                            },
+                        GlasmioButton(
+                            onClick = copyCrashLog,
                             modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = AirScrollColors.Coral,
-                                contentColor = Color.White
-                            )
+                            emphasis = GlassEmphasis.Prominent,
+                            destructive = true,
+                            size = GlasmioButtonSize.Medium
                         ) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
+                            SfIcon("doc.on.doc", contentDescription = null, size = 15.dp, tint = Color.White)
                             Text("Copy Log")
                         }
                     }
@@ -177,102 +222,94 @@ fun HomeScreen(
             }
         }
 
-        // Header bar (uses raster PNG drawable, never adaptive-icon XML, to prevent Compose crash)
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Image(
-                        painter = painterResource(id = R.drawable.airscroll_brand_logo),
-                        contentDescription = "AirScroll logo",
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = "AirScroll",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = AirScrollColors.TextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (deviceProfile.useLightweightPipeline) {
-                                deviceProfile.summaryLabel
-                            } else {
-                                "Touch-free air gestures · On-device"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AirScrollColors.TextSecondary
-                        )
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(99.dp),
-                    color = AirScrollColors.SurfaceElevated,
-                    border = BorderStroke(1.dp, AirScrollColors.Border)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        StatusDot(
-                            color = when {
-                                status == TrackingStatus.ACTIVE -> AirScrollColors.Emerald
-                                status == TrackingStatus.ERROR -> AirScrollColors.Coral
-                                isServiceRunning -> AirScrollColors.Amber
-                                else -> AirScrollColors.TextMuted
-                            }
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (isServiceRunning) "ON" else "OFF",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AirScrollColors.TextPrimary,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-            }
-        }
-
-        // Big glowing power button hero
-        item {
-            NeonCard(
-                borderColor = if (isServiceRunning) AirScrollColors.Cyan.copy(alpha = 0.55f) else AirScrollColors.Border,
-                backgroundColor = AirScrollColors.Surface
-            ) {
+        // Hero Liquid Glass Control Card
+        item(key = "home-hero") {
+            GlasmioCard {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 12.dp),
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    // Brand row (uses raster PNG drawable, never adaptive-icon XML)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Image(
+                                painter = painterResource(id = R.drawable.airscroll_brand_logo),
+                                contentDescription = "AirScroll logo",
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(ContinuousRoundedRectangle(11.dp))
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Hand Control",
+                                    style = IosTypography.headline,
+                                    color = glassColors.content
+                                )
+                                Text(
+                                    text = if (isServiceRunning) "Background service active" else "Tap to start tracking",
+                                    style = IosTypography.footnote,
+                                    color = glassColors.secondaryContent
+                                )
+                            }
+                        }
+
+                        GlassSurface(
+                            shape = Capsule(),
+                            emphasis = if (status == TrackingStatus.ACTIVE) GlassEmphasis.Prominent else GlassEmphasis.Regular
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                StatusDot(
+                                    color = when {
+                                        status == TrackingStatus.ACTIVE -> AirScrollColors.Emerald
+                                        status == TrackingStatus.ERROR -> AirScrollColors.Coral
+                                        isServiceRunning -> AirScrollColors.Amber
+                                        else -> glassColors.secondaryContent
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (isServiceRunning) "ON" else "OFF",
+                                    style = IosTypography.caption1,
+                                    fontWeight = FontWeight.Bold,
+                                    color = glassColors.content
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Liquid Glass Power Button
                     Box(
-                        modifier = Modifier.size(176.dp),
+                        modifier = Modifier.size(168.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        // Outer glow halo
                         Box(
                             modifier = Modifier
-                                .size(164.dp)
+                                .size(156.dp)
                                 .scale(pulseScale)
                                 .clip(CircleShape)
                                 .background(
                                     Brush.radialGradient(
                                         colors = if (isServiceRunning) {
                                             listOf(
-                                                AirScrollColors.Cyan.copy(alpha = 0.30f),
-                                                AirScrollColors.Violet.copy(alpha = 0.14f),
+                                                AirScrollColors.Cyan.copy(alpha = 0.36f),
+                                                AirScrollColors.Violet.copy(alpha = 0.16f),
                                                 Color.Transparent
                                             )
                                         } else {
                                             listOf(
-                                                AirScrollColors.Violet.copy(alpha = 0.18f),
+                                                AirScrollColors.Violet.copy(alpha = 0.22f),
                                                 Color.Transparent
                                             )
                                         }
@@ -280,83 +317,63 @@ fun HomeScreen(
                                 )
                         )
 
-                        // Interactive ring button
-                        Box(
-                            modifier = Modifier
-                                .size(134.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (isServiceRunning) {
-                                        Brush.linearGradient(
-                                            colors = listOf(AirScrollColors.Cyan, AirScrollColors.Violet)
-                                        )
-                                    } else {
-                                        Brush.linearGradient(
-                                            colors = listOf(
-                                                AirScrollColors.SurfaceElevated,
-                                                Color(0xFF1A2233)
-                                            )
-                                        )
-                                    }
-                                )
-                                .border(
-                                    width = 2.dp,
-                                    brush = AirScrollColors.NeonBrush,
-                                    shape = CircleShape
-                                )
-                                .clickable(onClick = onToggleTracking),
-                            contentAlignment = Alignment.Center
+                        GlassSurface(
+                            modifier = Modifier.size(132.dp),
+                            shape = CircleShape,
+                            emphasis = if (isServiceRunning) GlassEmphasis.Prominent else GlassEmphasis.Regular,
+                            onClick = onToggleTracking
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PowerSettingsNew,
+                                SfIcon(
+                                    systemName = "power",
                                     contentDescription = if (isServiceRunning) "Stop AirScroll" else "Start AirScroll",
-                                    tint = if (isServiceRunning) Color(0xFF061018) else AirScrollColors.Cyan,
-                                    modifier = Modifier.size(40.dp)
+                                    size = 38.dp,
+                                    tint = if (isServiceRunning) Color(0xFF041016) else AirScrollColors.Cyan
                                 )
-                                Spacer(modifier = Modifier.height(4.dp))
+                                Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = if (isServiceRunning) "STOP" else "START",
-                                    fontSize = 13.sp,
+                                    style = IosTypography.caption1,
                                     letterSpacing = 1.6.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = if (isServiceRunning) Color(0xFF061018) else AirScrollColors.TextPrimary
+                                    color = if (isServiceRunning) Color(0xFF041016) else glassColors.content
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = statusMessage,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = IosTypography.subheadline,
+                        fontWeight = FontWeight.SemiBold,
                         color = when (status) {
                             TrackingStatus.ACTIVE -> AirScrollColors.Cyan
                             TrackingStatus.ERROR -> AirScrollColors.Coral
                             TrackingStatus.PAUSED_APP_FILTER, TrackingStatus.PAUSED_MANUAL -> AirScrollColors.Amber
-                            else -> AirScrollColors.TextPrimary
+                            else -> glassColors.content
                         },
-                        fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
 
-                    // Telemetry strip
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // Telemetry Glass Pills
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        MetricBox(
+                        GlassMetricTile(
                             label = "FPS",
                             value = if (status == TrackingStatus.ACTIVE && fps > 0) "$fps" else "--",
                             modifier = Modifier.weight(1f)
                         )
-                        MetricBox(
+                        GlassMetricTile(
                             label = "ENGINE",
                             value = delegateName,
                             modifier = Modifier.weight(1f)
                         )
-                        MetricBox(
+                        GlassMetricTile(
                             label = "SWIPES",
                             value = "$totalGesturesFired",
                             modifier = Modifier.weight(1f)
@@ -367,298 +384,238 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = "Last gesture: ${lastGestureAction.label}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AirScrollColors.TextSecondary
+                            style = IosTypography.footnote,
+                            color = glassColors.secondaryContent
                         )
                     }
                 }
             }
         }
 
-        // Permissions strip
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                StatusChip(
-                    icon = Icons.Rounded.CameraAlt,
-                    label = if (hasCameraPermission) "Camera OK" else "Camera",
-                    isOk = hasCameraPermission,
-                    onClick = onRequestCamera,
-                    modifier = Modifier.weight(1f)
-                )
-                StatusChip(
-                    icon = Icons.Rounded.AccessibilityNew,
-                    label = if (isAccessibilityConnected) "Touch OK" else "Access.",
-                    isOk = isAccessibilityConnected,
-                    onClick = onOpenAccessibility,
-                    modifier = Modifier.weight(1f)
-                )
-                StatusChip(
-                    icon = Icons.Rounded.Notifications,
-                    label = if (hasNotificationPermission) "Notif OK" else "Alerts",
-                    isOk = hasNotificationPermission,
-                    onClick = onRequestNotifications,
-                    modifier = Modifier.weight(1f)
-                )
+        // Permissions & Setup Grouped List
+        item(key = "home-permissions") {
+            Column {
+                GlasmioCardTitle("Permissions & Setup")
+                GlasmioGroupedList {
+                    GlasmioListRow(
+                        title = "Camera Access",
+                        subtitle = "Required for on-device hand tracking",
+                        detail = if (hasCameraPermission) "Allowed" else "Grant",
+                        systemName = "camera.fill",
+                        onClick = onRequestCamera,
+                        showTopSeparator = false
+                    )
+                    GlasmioListRow(
+                        title = "Accessibility Touch",
+                        subtitle = "Performs real swipes & taps on screen",
+                        detail = if (isAccessibilityConnected) "ON" else "Enable",
+                        systemName = "accessibility",
+                        onClick = onOpenAccessibility
+                    )
+                    GlasmioListRow(
+                        title = "Notifications",
+                        subtitle = "Background Pause/Resume controls",
+                        detail = if (hasNotificationPermission) "Allowed" else "Optional",
+                        systemName = "bell.fill",
+                        onClick = onRequestNotifications
+                    )
+                    if (!isAccessibilityConnected) {
+                        GlasmioListRow(
+                            title = "Unlock Restricted Settings",
+                            subtitle = "Needed on Android 13–15 for sideloaded APKs",
+                            systemName = "checkmark.shield.fill",
+                            onClick = { showRestrictedDialog = true }
+                        )
+                    }
+                }
             }
         }
 
-        // Android 13-15 restricted settings helper card when Accessibility is off
+        // Android 13-15 restricted settings quick action card when Accessibility is off
         if (!isAccessibilityConnected) {
-            item {
-                NeonCard(
-                    borderColor = AirScrollColors.Amber.copy(alpha = 0.45f),
-                    backgroundColor = AirScrollColors.Amber.copy(alpha = 0.07f)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.VerifiedUser,
-                            contentDescription = null,
-                            tint = AirScrollColors.Amber,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Enable Accessibility (Android 13–15)",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = AirScrollColors.Amber,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Because APKs installed from GitHub are sideloaded, Android disables Accessibility until unlocked:\n" +
-                            "1. Tap App Info → ⋮ (top right) → Allow restricted settings\n" +
-                            "2. Tap Accessibility → AirScroll Touch Control → Turn ON",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AirScrollColors.TextSecondary,
-                        lineHeight = 18.sp
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(
-                            onClick = onOpenAppInfo,
-                            modifier = Modifier.weight(1f),
-                            border = BorderStroke(1.dp, AirScrollColors.Amber.copy(alpha = 0.5f))
-                        ) {
-                            Text("App Info", color = AirScrollColors.Amber)
-                        }
-                        Button(
-                            onClick = onOpenAccessibility,
-                            modifier = Modifier.weight(1f),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = AirScrollColors.Amber,
-                                contentColor = Color(0xFF0A0D12)
+            item(key = "home-restricted-cta") {
+                GlasmioCard {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SfIcon(
+                                systemName = "exclamationmark.triangle.fill",
+                                contentDescription = null,
+                                size = 18.dp,
+                                tint = AirScrollColors.Amber
                             )
-                        ) {
-                            Text("Accessibility", fontWeight = FontWeight.SemiBold)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "One-time Accessibility Unlock",
+                                style = IosTypography.subheadline,
+                                fontWeight = FontWeight.SemiBold,
+                                color = AirScrollColors.Amber
+                            )
+                        }
+                        Text(
+                            text = "Tap App Info → ⋮ (top right) → Allow restricted settings, then enable AirScroll Touch Control.",
+                            style = IosTypography.footnote,
+                            color = glassColors.secondaryContent
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            GlasmioButton(
+                                onClick = onOpenAppInfo,
+                                modifier = Modifier.weight(1f),
+                                size = GlasmioButtonSize.Medium
+                            ) {
+                                Text("App Info")
+                            }
+                            GlasmioButton(
+                                onClick = onOpenAccessibility,
+                                modifier = Modifier.weight(1f),
+                                emphasis = GlassEmphasis.Prominent,
+                                size = GlasmioButtonSize.Medium
+                            ) {
+                                Text("Accessibility")
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Quick tip for Live Camera Test & hidden mode
-        item {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = AirScrollColors.CyanSoft,
-                border = BorderStroke(1.dp, AirScrollColors.Cyan.copy(alpha = 0.3f)),
-                onClick = onOpenLiveTest
-            ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Test Your Hand Tracking Live",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AirScrollColors.Cyan,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Preview finger skeleton, pinch ring & swipe vectors before scrolling.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = AirScrollColors.TextSecondary
-                        )
+        // Quick jump to Live Camera Test
+        item(key = "home-live-test") {
+            GlasmioGroupedList {
+                GlasmioListRow(
+                    title = "Test Hand Tracking Live",
+                    subtitle = "Preview upright skeleton, pinch ring & swipe vectors",
+                    systemName = "eye.fill",
+                    onClick = onOpenLiveTest,
+                    showTopSeparator = false
+                )
+            }
+        }
+
+        // Gesture Guide Grouped List
+        item(key = "home-gesture-guide") {
+            Column {
+                GlasmioCardTitle("Air Gesture Guide")
+                GlasmioGroupedList {
+                    GlasmioListRow(
+                        title = "Swipe Up · Next Reel",
+                        subtitle = "Touch thumb + index tip into a ring, then lift up",
+                        detail = "ON",
+                        systemName = "arrow.up",
+                        showTopSeparator = false
+                    )
+                    GlasmioListRow(
+                        title = "Swipe Down · Previous Reel",
+                        subtitle = "Form the same ring and move hand downward",
+                        detail = if (settings.swipeDownEnabled) "ON" else "OFF",
+                        systemName = "arrow.down",
+                        enabled = settings.swipeDownEnabled
+                    )
+                    GlasmioListRow(
+                        title = "Swipe Left / Right · Stories",
+                        subtitle = "Form the ring and slide hand horizontally",
+                        detail = if (settings.swipeHorizontalEnabled) "ON" else "OFF",
+                        systemName = "arrow.left.and.right",
+                        enabled = settings.swipeHorizontalEnabled
+                    )
+                    GlasmioListRow(
+                        title = "Play / Pause · Single Tap",
+                        subtitle = "Hold all 4 fingers upright, straight & aligned",
+                        detail = if (settings.playPauseEnabled) "ON" else "OFF",
+                        systemName = "pause.circle.fill",
+                        enabled = settings.playPauseEnabled
+                    )
+                    GlasmioListRow(
+                        title = "Like · Double Tap",
+                        subtitle = "Hold upright peace sign straight briefly",
+                        detail = if (settings.likeEnabled) "ON" else "OFF",
+                        systemName = "heart.fill",
+                        enabled = settings.likeEnabled
+                    )
+                }
+                GlasmioGroupedTableFooter(
+                    text = if (settings.perAppFilterEnabled) {
+                        "Works with either hand · Hidden background mode · Per-app filter active (${settings.allowedPackages.size} apps). Add the AirScroll Quick Settings tile for one-tap control."
+                    } else {
+                        "Works with either hand · Hidden background mode · Active in all apps. Add the AirScroll Quick Settings tile for one-tap control."
                     }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Open →",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = AirScrollColors.Cyan,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
-
-        // Gesture Cheat Sheet
-        item {
-            SectionHeader(
-                title = "Air Gesture Guide",
-                subtitle = "Works with either your left or right hand · Hidden background mode"
-            )
-        }
-
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                GestureGuideRow(
-                    icon = Icons.Rounded.ArrowUpward,
-                    title = "Swipe Up · Next Reel",
-                    description = "Touch thumb + index tip into a ring, then lift hand upward",
-                    enabled = true,
-                    accent = AirScrollColors.Cyan
-                )
-                GestureGuideRow(
-                    icon = Icons.Rounded.ArrowDownward,
-                    title = "Swipe Down · Previous Reel",
-                    description = "Form the same ring and move hand downward",
-                    enabled = settings.swipeDownEnabled,
-                    accent = AirScrollColors.Cyan
-                )
-                GestureGuideRow(
-                    icon = Icons.Rounded.SwapHoriz,
-                    title = "Swipe Left / Right · Stories",
-                    description = "Form the ring and slide hand left or right",
-                    enabled = settings.swipeHorizontalEnabled,
-                    accent = AirScrollColors.Violet
-                )
-                GestureGuideRow(
-                    icon = Icons.Rounded.PauseCircle,
-                    title = "Play / Pause · Single Tap",
-                    description = "Hold all 4 fingers upright, straight & aligned (relaxed hands ignored)",
-                    enabled = settings.playPauseEnabled,
-                    accent = AirScrollColors.Emerald
-                )
-                GestureGuideRow(
-                    icon = Icons.Rounded.Favorite,
-                    title = "Like · Double Tap",
-                    description = "Hold upright peace sign (✌️) straight briefly",
-                    enabled = settings.likeEnabled,
-                    accent = Color(0xFFF43F5E)
                 )
             }
         }
+    }
 
-        // Quick Settings tile tip
-        item {
-            NeonCard(backgroundColor = AirScrollColors.SurfaceElevated) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.PanTool,
-                        contentDescription = null,
-                        tint = AirScrollColors.Violet,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = if (settings.perAppFilterEnabled) {
-                            "Per-app filter active (${settings.allowedPackages.size} apps). Pull down Quick Settings to add the AirScroll tile."
-                        } else {
-                            "Tracking active in all apps. Add the AirScroll Quick Settings tile for one-tap control."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AirScrollColors.TextSecondary
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-        }
+    // Glasmio Liquid Glass Alert for Android 13-15 restricted settings instructions
+    GlasmioAlertDialog(
+        visible = showRestrictedDialog,
+        onDismissRequest = { showRestrictedDialog = false },
+        title = "Unlock Restricted Settings",
+        message = "Android disables Accessibility for sideloaded APKs until unlocked:\n\n1. Open App Info → tap ⋮ (top right) → Allow restricted settings.\n2. Open Accessibility → AirScroll Touch Control → turn ON.",
+        buttons = listOf(
+            GlasmioAlertButtonSpec("App Info", onClick = { showRestrictedDialog = false; onOpenAppInfo() }),
+            GlasmioAlertButtonSpec("Accessibility", onClick = { showRestrictedDialog = false; onOpenAccessibility() }),
+            GlasmioAlertButtonSpec("Close", onClick = { showRestrictedDialog = false }, role = GlasmioAlertButtonRole.Cancel)
+        )
+    )
+
+    // Glasmio Liquid Glass Alert for full local crash log inspection
+    GlasmioAlertDialog(
+        visible = showCrashDialog && !lastCrashLog.isNullOrBlank(),
+        onDismissRequest = { showCrashDialog = false },
+        title = "Captured Crash Log",
+        buttons = listOf(
+            GlasmioAlertButtonSpec("Copy Log", onClick = { copyCrashLog(); showCrashDialog = false }),
+            GlasmioAlertButtonSpec(
+                "Dismiss",
+                onClick = { showCrashDialog = false; onDismissCrashLog() },
+                role = GlasmioAlertButtonRole.Destructive
+            ),
+            GlasmioAlertButtonSpec("Close", onClick = { showCrashDialog = false }, role = GlasmioAlertButtonRole.Cancel)
+        )
+    ) {
+        Text(
+            text = lastCrashLog.orEmpty(),
+            style = IosTypography.caption2.copy(fontFamily = FontFamily.Monospace),
+            color = glassColors.secondaryContent,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 220.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 4.dp)
+        )
     }
 }
 
 @Composable
-private fun MetricBox(
+private fun GlassMetricTile(
     label: String,
     value: String,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    val glassColors = LocalGlassColors.current
+    GlassSurface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = AirScrollColors.SurfaceElevated,
-        border = BorderStroke(1.dp, AirScrollColors.Border)
+        shape = ContinuousRoundedRectangle(16.dp)
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
-                color = AirScrollColors.TextPrimary,
-                fontWeight = FontWeight.Bold
+                style = IosTypography.headline,
+                color = glassColors.content,
+                maxLines = 1
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = AirScrollColors.TextMuted,
+                style = IosTypography.caption2,
+                color = glassColors.secondaryContent,
                 letterSpacing = 1.sp
             )
-        }
-    }
-}
-
-@Composable
-private fun GestureGuideRow(
-    icon: ImageVector,
-    title: String,
-    description: String,
-    enabled: Boolean,
-    accent: Color
-) {
-    val tint = if (enabled) accent else AirScrollColors.TextMuted
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = AirScrollColors.Surface,
-        border = BorderStroke(1.dp, if (enabled) AirScrollColors.Border else Color(0xFF161C27))
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(tint.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = tint,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (enabled) AirScrollColors.TextPrimary else AirScrollColors.TextMuted,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AirScrollColors.TextSecondary
-                )
-            }
-            if (!enabled) {
-                Text(
-                    text = "OFF",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AirScrollColors.TextMuted
-                )
-            }
         }
     }
 }

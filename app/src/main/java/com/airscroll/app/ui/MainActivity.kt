@@ -11,7 +11,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.airscroll.app.AirScrollApplication
-import com.airscroll.app.ui.theme.AirScrollTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -28,16 +27,14 @@ class MainActivity : ComponentActivity() {
         val app = application as AirScrollApplication
         val crashLog = app.readLastCrashLog()
         setContent {
-            AirScrollTheme {
-                AirScrollApp(
-                    settingsRepository = app.settingsRepository,
-                    deviceProfile = app.deviceProfile,
-                    initialCrashLog = crashLog,
-                    onDismissCrashLog = { app.clearLastCrashLog() },
-                    autoStartTrigger = autoStartTrigger,
-                    onAutoStartHandled = { autoStartTrigger = false }
-                )
-            }
+            AirScrollApp(
+                settingsRepository = app.settingsRepository,
+                deviceProfile = app.deviceProfile,
+                initialCrashLog = crashLog,
+                onDismissCrashLog = { app.clearLastCrashLog() },
+                autoStartTrigger = autoStartTrigger,
+                onAutoStartHandled = { autoStartTrigger = false }
+            )
         }
     }
 

@@ -1,50 +1,59 @@
 package com.airscroll.app.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.airscroll.app.ui.theme.AirScrollColors
 
+/**
+ * Rich ambient dark background rendered into GlasmioBackdropHost so Liquid Glass
+ * navigation bars, menus, alerts, sliders, and HUD controls refract subtle cyan & violet depth.
+ */
 @Composable
-fun NeonCard(
-    modifier: Modifier = Modifier,
-    borderColor: Color = AirScrollColors.Border,
-    backgroundColor: Color = AirScrollColors.Surface,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = backgroundColor,
-        border = BorderStroke(1.dp, borderColor)
+fun AmbientBackdrop(modifier: Modifier = Modifier) {
+    Canvas(
+        modifier = modifier
+            .fillMaxSize()
+            .background(AirScrollColors.AmbientGlassBrush)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            content = content
+        val w = size.width
+        val h = size.height
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(AirScrollColors.Cyan.copy(alpha = 0.24f), Color.Transparent),
+                center = Offset(w * 0.18f, h * 0.14f),
+                radius = w * 0.85f
+            ),
+            radius = w * 0.85f,
+            center = Offset(w * 0.18f, h * 0.14f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(AirScrollColors.Violet.copy(alpha = 0.24f), Color.Transparent),
+                center = Offset(w * 0.85f, h * 0.56f),
+                radius = w * 0.90f
+            ),
+            radius = w * 0.90f,
+            center = Offset(w * 0.85f, h * 0.56f)
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(AirScrollColors.Cyan.copy(alpha = 0.16f), Color.Transparent),
+                center = Offset(w * 0.50f, h * 0.92f),
+                radius = w * 0.72f
+            ),
+            radius = w * 0.72f,
+            center = Offset(w * 0.50f, h * 0.92f)
         )
     }
 }
@@ -56,71 +65,8 @@ fun StatusDot(
 ) {
     Box(
         modifier = modifier
-            .size(10.dp)
+            .size(9.dp)
             .clip(CircleShape)
             .background(color)
     )
-}
-
-@Composable
-fun SectionHeader(
-    title: String,
-    subtitle: String? = null,
-    modifier: Modifier = Modifier
-) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = AirScrollColors.TextPrimary,
-            fontWeight = FontWeight.SemiBold
-        )
-        if (!subtitle.isNullOrBlank()) {
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = AirScrollColors.TextSecondary
-            )
-        }
-    }
-}
-
-@Composable
-fun StatusChip(
-    icon: ImageVector,
-    label: String,
-    isOk: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val accent = if (isOk) AirScrollColors.Emerald else AirScrollColors.Amber
-    Surface(
-        modifier = modifier,
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = accent.copy(alpha = 0.12f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = accent,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
-            )
-        }
-    }
 }

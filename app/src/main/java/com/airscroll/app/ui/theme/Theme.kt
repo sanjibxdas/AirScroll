@@ -1,54 +1,68 @@
 package com.airscroll.app.ui.theme
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import io.github.neoruaa.glasmio.core.GlassAppearance
+import io.github.neoruaa.glasmio.core.GlasmioTheme
+import io.github.neoruaa.glasmio.core.defaultGlassColors
+import io.github.neoruaa.glasmio.core.glasmioColorScheme
+import io.github.neoruaa.glasmio.core.glasmioTypography
 
+/** Semantic brand & telemetry accents used alongside GlasmioTheme tokens. */
 object AirScrollColors {
-    val Background = Color(0xFF0A0D12)
-    val Surface = Color(0xFF121722)
-    val SurfaceElevated = Color(0xFF181F2E)
-    val Border = Color(0xFF222B3C)
-    val BorderActive = Color(0xFF00E5FF)
-
+    val Background = Color(0xFF060910)
     val Cyan = Color(0xFF00E5FF)
-    val CyanSoft = Color(0x3300E5FF)
     val Violet = Color(0xFF8B5CF6)
-    val VioletSoft = Color(0x338B5CF6)
     val Emerald = Color(0xFF10B981)
     val Amber = Color(0xFFF59E0B)
     val Coral = Color(0xFFEF4444)
+    val Rose = Color(0xFFF43F5E)
 
-    val TextPrimary = Color(0xFFF3F6FC)
-    val TextSecondary = Color(0xFF94A3B8)
-    val TextMuted = Color(0xFF64748B)
-
-    val NeonBrush = Brush.linearGradient(colors = listOf(Cyan, Violet))
+    /** Ambient dark gradient sampled by Glasmio Liquid Glass surfaces for subtle cyan/violet refraction. */
+    val AmbientGlassBrush = Brush.verticalGradient(
+        colors = listOf(
+            Color(0xFF071A27),
+            Color(0xFF080D16),
+            Color(0xFF100E24),
+            Color(0xFF05080F)
+        )
+    )
 }
 
-private val AirScrollDarkColorScheme = darkColorScheme(
-    primary = AirScrollColors.Cyan,
-    onPrimary = Color(0xFF061018),
-    secondary = AirScrollColors.Violet,
-    onSecondary = Color(0xFFF8F7FF),
-    tertiary = AirScrollColors.Emerald,
-    background = AirScrollColors.Background,
-    onBackground = AirScrollColors.TextPrimary,
-    surface = AirScrollColors.Surface,
-    onSurface = AirScrollColors.TextPrimary,
-    surfaceVariant = AirScrollColors.SurfaceElevated,
-    onSurfaceVariant = AirScrollColors.TextSecondary,
-    outline = AirScrollColors.Border,
-    error = AirScrollColors.Coral,
-    onError = Color.White
-)
-
 @Composable
-fun AirScrollTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = AirScrollDarkColorScheme,
+fun AirScrollTheme(
+    liquidGlassEnabled: Boolean = true,
+    reduceTransparency: Boolean = false,
+    content: @Composable () -> Unit
+) {
+    val colorScheme = remember {
+        glasmioColorScheme(isDark = true, accent = AirScrollColors.Cyan)
+    }
+    val glassColors = remember {
+        defaultGlassColors(isDark = true, accent = AirScrollColors.Cyan).copy(
+            groupedBackground = AirScrollColors.Background,
+            elevatedBackground = Color(0xFF121A26).copy(alpha = 0.72f),
+            prominentContainer = AirScrollColors.Cyan.copy(alpha = 0.80f),
+            separator = Color(0x28FFFFFF),
+            destructive = AirScrollColors.Coral
+        )
+    }
+    val appearance = remember(liquidGlassEnabled, reduceTransparency) {
+        GlassAppearance(
+            liquidGlassEnabled = liquidGlassEnabled,
+            reduceTransparency = reduceTransparency
+        )
+    }
+    val typography = remember { glasmioTypography() }
+
+    GlasmioTheme(
+        isDark = true,
+        colorScheme = colorScheme,
+        typography = typography,
+        colors = glassColors,
+        appearance = appearance,
         content = content
     )
 }

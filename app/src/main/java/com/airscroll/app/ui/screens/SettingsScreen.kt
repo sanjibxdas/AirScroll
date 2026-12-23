@@ -1,408 +1,307 @@
 package com.airscroll.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.airscroll.app.BuildConfig
 import com.airscroll.app.data.GestureSettings
 import com.airscroll.app.tracking.DeviceOptimizationProfile
 import com.airscroll.app.tracking.EngineMode
-import com.airscroll.app.ui.components.NeonCard
-import com.airscroll.app.ui.components.SectionHeader
 import com.airscroll.app.ui.theme.AirScrollColors
+import io.github.neoruaa.glasmio.core.IosCardGroupSpacing
+import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.icons.SfIcon
+import io.github.neoruaa.glasmio.preference.GlasmioSwitchPreference
+import io.github.neoruaa.glasmio.scaffold.GlasmioPinnedListPage
+import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonRole
+import io.github.neoruaa.glasmio.ui.GlasmioAlertButtonSpec
+import io.github.neoruaa.glasmio.ui.GlasmioAlertDialog
+import io.github.neoruaa.glasmio.ui.GlasmioButton
+import io.github.neoruaa.glasmio.ui.GlasmioButtonSize
+import io.github.neoruaa.glasmio.ui.GlasmioCardTitle
+import io.github.neoruaa.glasmio.ui.GlasmioGroupedList
+import io.github.neoruaa.glasmio.ui.GlasmioGroupedTableFooter
+import io.github.neoruaa.glasmio.ui.GlasmioListRow
+import io.github.neoruaa.glasmio.ui.GlasmioSegmentedControl
+import io.github.neoruaa.glasmio.ui.GlasmioSlider
 import kotlin.math.roundToInt
 
 @Composable
 fun SettingsScreen(
+    listState: LazyListState,
+    bottomPadding: Dp,
     settings: GestureSettings,
     deviceProfile: DeviceOptimizationProfile,
     onUpdate: ((GestureSettings) -> GestureSettings) -> Unit,
     onResetDefaults: () -> Unit
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    val glassColors = LocalGlassColors.current
+    var showResetConfirm by remember { mutableStateOf(false) }
+
+    val lensItems = remember { listOf(true to "Front", false to "Rear") }
+    val engineItems = remember(deviceProfile.recommendedDelegateLabel) {
+        EngineMode.entries.map { mode ->
+            mode to if (mode == EngineMode.AUTO) "Auto (${deviceProfile.recommendedDelegateLabel})" else mode.label
+        }
+    }
+    val fpsCapItems = remember {
+        listOf(0 to "Auto", 15 to "15 FPS", 20 to "20 FPS", 30 to "30 FPS")
+    }
+
+    GlasmioPinnedListPage(
+        title = "Tune",
+        subtitle = "Sensitivity, speed & Liquid Glass",
+        listState = listState,
+        bottomPadding = bottomPadding,
+        backgroundBrush = AirScrollColors.AmbientGlassBrush,
+        verticalArrangement = Arrangement.spacedBy(IosCardGroupSpacing)
     ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Rounded.Tune,
-                    contentDescription = null,
-                    tint = AirScrollColors.Cyan,
-                    modifier = Modifier.size(26.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = "Tune & Settings",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = AirScrollColors.TextPrimary,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "Dial in ring sensitivity, swipe speed, and active gestures",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AirScrollColors.TextSecondary
-                    )
-                }
-            }
-        }
-
-        // Camera lens selector
-        item {
-            NeonCard {
-                SectionHeader(
-                    title = "Camera Lens",
-                    subtitle = "Front camera is recommended while watching Reels or Shorts"
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    LensChip(
-                        label = "Front Camera",
-                        selected = settings.useFrontCamera,
-                        onClick = { onUpdate { it.copy(useFrontCamera = true) } },
-                        modifier = Modifier.weight(1f)
-                    )
-                    LensChip(
-                        label = "Rear Camera",
-                        selected = !settings.useFrontCamera,
-                        onClick = { onUpdate { it.copy(useFrontCamera = false) } },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
-        // Android Go / Unisoc Performance controls
-        item {
-            NeonCard {
-                SectionHeader(
-                    title = "Performance Engine",
-                    subtitle = "Auto selects ${deviceProfile.recommendedDelegateLabel} (${deviceProfile.summaryLabel}) to avoid GPU driver crashes"
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EngineMode.entries.forEach { mode ->
-                        LensChip(
-                            label = if (mode == EngineMode.AUTO) "Auto (${deviceProfile.recommendedDelegateLabel})" else mode.label,
-                            selected = settings.engineMode == mode,
-                            onClick = { onUpdate { it.copy(engineMode = mode) } },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Frame Rate Cap",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AirScrollColors.TextSecondary,
-                    fontWeight = FontWeight.Medium
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0 to "Auto (Max)", 15 to "15 FPS", 20 to "20 FPS", 30 to "30 FPS")
-                        .forEach { (cap, label) ->
-                            LensChip(
-                                label = label,
-                                selected = settings.fpsCap == cap,
-                                onClick = { onUpdate { it.copy(fpsCap = cap) } },
-                                modifier = Modifier.weight(1f)
+        // Camera & Engine Controls
+        item(key = "settings-camera-engine") {
+            Column {
+                GlasmioCardTitle("Camera & Engine")
+                GlasmioGroupedList {
+                    GlasmioListRow(
+                        title = "Camera Lens",
+                        subtitle = "Front camera recommended for Reels & Shorts",
+                        systemName = "camera.fill",
+                        showTopSeparator = false,
+                        adjustment = {
+                            GlasmioSegmentedControl(
+                                items = lensItems,
+                                selected = settings.useFrontCamera,
+                                onSelected = { front -> onUpdate { it.copy(useFrontCamera = front) } },
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
+                    )
+                    GlasmioListRow(
+                        title = "Performance Engine",
+                        subtitle = "Auto selects ${deviceProfile.recommendedDelegateLabel} (${deviceProfile.summaryLabel})",
+                        systemName = "sparkles",
+                        adjustment = {
+                            GlasmioSegmentedControl(
+                                items = engineItems,
+                                selected = settings.engineMode,
+                                onSelected = { mode -> onUpdate { it.copy(engineMode = mode) } },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    )
+                    GlasmioListRow(
+                        title = "Frame Rate Cap",
+                        subtitle = "Auto runs uncapped at your device's smoothest speed",
+                        systemName = "slider.horizontal.3",
+                        adjustment = {
+                            GlasmioSegmentedControl(
+                                items = fpsCapItems,
+                                selected = settings.fpsCap,
+                                onSelected = { cap -> onUpdate { it.copy(fpsCap = cap) } },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    )
                 }
             }
         }
 
-        // Calibration sliders
-        item {
-            NeonCard {
-                SectionHeader(
-                    title = "Gesture Calibration",
-                    subtitle = "Test live in the Camera tab to feel your sweet spot"
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-
-                SettingSlider(
-                    title = "Pinch Ring Sensitivity",
-                    subtitle = "Higher = fingertips trigger the ring from slightly further apart",
-                    valueLabel = "${(settings.pinchThreshold * 100).roundToInt()}%",
-                    value = settings.pinchThreshold,
-                    valueRange = 0.25f..0.55f,
-                    onValueChange = { v -> onUpdate { it.copy(pinchThreshold = v) } }
-                )
-
-                HorizontalDivider(color = AirScrollColors.Border, modifier = Modifier.padding(vertical = 10.dp))
-
-                SettingSlider(
-                    title = "Swipe Distance Threshold",
-                    subtitle = "Lower = flick gently · Higher = deliberate hand motion",
-                    valueLabel = "${(settings.swipeDistance * 100).roundToInt()}%",
-                    value = settings.swipeDistance,
-                    valueRange = 0.04f..0.18f,
-                    onValueChange = { v -> onUpdate { it.copy(swipeDistance = v) } }
-                )
-
-                HorizontalDivider(color = AirScrollColors.Border, modifier = Modifier.padding(vertical = 10.dp))
-
-                SettingSlider(
-                    title = "Touch Swipe Duration",
-                    subtitle = "Lower = ultra-fast reel fling on display",
-                    valueLabel = "${settings.swipeDurationMs} ms",
-                    value = settings.swipeDurationMs.toFloat(),
-                    valueRange = 80f..320f,
-                    onValueChange = { v -> onUpdate { it.copy(swipeDurationMs = (v / 5f).roundToInt() * 5L) } }
-                )
-
-                HorizontalDivider(color = AirScrollColors.Border, modifier = Modifier.padding(vertical = 10.dp))
-
-                SettingSlider(
-                    title = "Cooldown Between Gestures",
-                    subtitle = "Prevents one swipe from accidentally skipping two reels",
-                    valueLabel = "${settings.cooldownMs} ms",
-                    value = settings.cooldownMs.toFloat(),
-                    valueRange = 200f..1400f,
-                    onValueChange = { v -> onUpdate { it.copy(cooldownMs = (v / 20f).roundToInt() * 20L) } }
-                )
+        // Calibration Glasmio Sliders
+        item(key = "settings-calibration") {
+            Column {
+                GlasmioCardTitle("Gesture Calibration")
+                GlasmioGroupedList {
+                    GlasmioListRow(
+                        title = "Pinch Ring Sensitivity",
+                        subtitle = "Higher triggers the ring from slightly further apart",
+                        detail = "${(settings.pinchThreshold * 100).roundToInt()}%",
+                        showTopSeparator = false,
+                        adjustment = {
+                            GlasmioSlider(
+                                value = settings.pinchThreshold.coerceIn(0.25f, 0.55f),
+                                onValueChange = { v -> onUpdate { it.copy(pinchThreshold = v) } },
+                                valueRange = 0.25f..0.55f,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    )
+                    GlasmioListRow(
+                        title = "Swipe Distance Threshold",
+                        subtitle = "Lower flicks gently · Higher needs deliberate movement",
+                        detail = "${(settings.swipeDistance * 100).roundToInt()}%",
+                        adjustment = {
+                            GlasmioSlider(
+                                value = settings.swipeDistance.coerceIn(0.04f, 0.18f),
+                                onValueChange = { v -> onUpdate { it.copy(swipeDistance = v) } },
+                                valueRange = 0.04f..0.18f,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    )
+                    GlasmioListRow(
+                        title = "Touch Swipe Duration",
+                        subtitle = "Lower gives a faster, snappier reel fling",
+                        detail = "${settings.swipeDurationMs} ms",
+                        adjustment = {
+                            GlasmioSlider(
+                                value = settings.swipeDurationMs.toFloat().coerceIn(80f, 320f),
+                                onValueChange = { v -> onUpdate { it.copy(swipeDurationMs = (v / 5f).roundToInt() * 5L) } },
+                                valueRange = 80f..320f,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    )
+                    GlasmioListRow(
+                        title = "Cooldown Between Gestures",
+                        subtitle = "Prevents one swipe from skipping two reels",
+                        detail = "${settings.cooldownMs} ms",
+                        adjustment = {
+                            GlasmioSlider(
+                                value = settings.cooldownMs.toFloat().coerceIn(200f, 1400f),
+                                onValueChange = { v -> onUpdate { it.copy(cooldownMs = (v / 20f).roundToInt() * 20L) } },
+                                valueRange = 200f..1400f,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    )
+                }
             }
         }
 
         // Enabled Gestures
-        item {
-            NeonCard {
-                SectionHeader(
-                    title = "Active Gestures",
-                    subtitle = "Swipe Up (next reel) is always enabled"
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-
-                ToggleRow(
-                    title = "Swipe Down (Previous Reel)",
-                    subtitle = "Ring + move hand downward",
-                    checked = settings.swipeDownEnabled,
-                    onCheckedChange = { c -> onUpdate { it.copy(swipeDownEnabled = c) } }
-                )
-                ToggleRow(
-                    title = "Swipe Left / Right (Stories)",
-                    subtitle = "Ring + move hand horizontally",
-                    checked = settings.swipeHorizontalEnabled,
-                    onCheckedChange = { c -> onUpdate { it.copy(swipeHorizontalEnabled = c) } }
-                )
-                ToggleRow(
-                    title = "Play / Pause (Single Tap)",
-                    subtitle = "Hold all 4 fingers upright, straight & aligned",
-                    checked = settings.playPauseEnabled,
-                    onCheckedChange = { c -> onUpdate { it.copy(playPauseEnabled = c) } }
-                )
-                ToggleRow(
-                    title = "Like (Double Tap)",
-                    subtitle = "Hold upright peace sign (✌️) straight",
-                    checked = settings.likeEnabled,
-                    onCheckedChange = { c -> onUpdate { it.copy(likeEnabled = c) } }
-                )
+        item(key = "settings-gestures") {
+            Column {
+                GlasmioCardTitle("Active Gestures")
+                GlasmioGroupedList {
+                    GlasmioSwitchPreference(
+                        title = { Text("Swipe Down (Previous Reel)", color = glassColors.content) },
+                        description = "Ring + move hand downward",
+                        icon = { SfIcon("arrow.down", contentDescription = null, tint = AirScrollColors.Cyan) },
+                        checked = settings.swipeDownEnabled,
+                        onCheckedChange = { c -> onUpdate { it.copy(swipeDownEnabled = c) } },
+                        rowClickable = true,
+                        showTopSeparator = false,
+                        switchOnTintColor = AirScrollColors.Cyan
+                    )
+                    GlasmioSwitchPreference(
+                        title = { Text("Swipe Left / Right (Stories)", color = glassColors.content) },
+                        description = "Ring + move hand horizontally",
+                        icon = { SfIcon("arrow.left.and.right", contentDescription = null, tint = AirScrollColors.Violet) },
+                        checked = settings.swipeHorizontalEnabled,
+                        onCheckedChange = { c -> onUpdate { it.copy(swipeHorizontalEnabled = c) } },
+                        rowClickable = true,
+                        switchOnTintColor = AirScrollColors.Cyan
+                    )
+                    GlasmioSwitchPreference(
+                        title = { Text("Play / Pause (Single Tap)", color = glassColors.content) },
+                        description = "Hold all 4 fingers upright, straight & aligned",
+                        icon = { SfIcon("pause.circle.fill", contentDescription = null, tint = AirScrollColors.Emerald) },
+                        checked = settings.playPauseEnabled,
+                        onCheckedChange = { c -> onUpdate { it.copy(playPauseEnabled = c) } },
+                        rowClickable = true,
+                        switchOnTintColor = AirScrollColors.Cyan
+                    )
+                    GlasmioSwitchPreference(
+                        title = { Text("Like (Double Tap)", color = glassColors.content) },
+                        description = "Hold upright peace sign straight briefly",
+                        icon = { SfIcon("heart.fill", contentDescription = null, tint = AirScrollColors.Rose) },
+                        checked = settings.likeEnabled,
+                        onCheckedChange = { c -> onUpdate { it.copy(likeEnabled = c) } },
+                        rowClickable = true,
+                        switchOnTintColor = AirScrollColors.Cyan
+                    )
+                }
+                GlasmioGroupedTableFooter("Swipe Up (next reel) is always enabled.")
             }
         }
 
-        // Feedback
-        item {
-            NeonCard {
-                SectionHeader(
-                    title = "Feedback",
-                    subtitle = "Zero floating overlay — discreet confirmation only"
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                ToggleRow(
-                    title = "Haptic Vibration Pulse",
-                    subtitle = "Subtle buzz when a gesture fires",
-                    checked = settings.hapticFeedback,
-                    onCheckedChange = { c -> onUpdate { it.copy(hapticFeedback = c) } }
-                )
-                ToggleRow(
-                    title = "Notification Action Flash",
-                    subtitle = "Briefly update notification text with last gesture",
-                    checked = settings.visualPulseFeedback,
-                    onCheckedChange = { c -> onUpdate { it.copy(visualPulseFeedback = c) } }
-                )
+        // Feedback & Liquid Glass Appearance
+        item(key = "settings-feedback-glass") {
+            Column {
+                GlasmioCardTitle("Feedback & Liquid Glass")
+                GlasmioGroupedList {
+                    GlasmioSwitchPreference(
+                        title = { Text("Haptic Vibration Pulse", color = glassColors.content) },
+                        description = "Subtle buzz when a gesture fires",
+                        checked = settings.hapticFeedback,
+                        onCheckedChange = { c -> onUpdate { it.copy(hapticFeedback = c) } },
+                        rowClickable = true,
+                        showTopSeparator = false,
+                        switchOnTintColor = AirScrollColors.Cyan
+                    )
+                    GlasmioSwitchPreference(
+                        title = { Text("Notification Action Flash", color = glassColors.content) },
+                        description = "Briefly update notification text with last gesture",
+                        checked = settings.visualPulseFeedback,
+                        onCheckedChange = { c -> onUpdate { it.copy(visualPulseFeedback = c) } },
+                        rowClickable = true,
+                        switchOnTintColor = AirScrollColors.Cyan
+                    )
+                    GlasmioSwitchPreference(
+                        title = { Text("Liquid Glass Refraction", color = glassColors.content) },
+                        description = "Real AGSL optical glass shaders via Glasmio",
+                        checked = settings.liquidGlassEnabled,
+                        onCheckedChange = { c -> onUpdate { it.copy(liquidGlassEnabled = c) } },
+                        rowClickable = true,
+                        switchOnTintColor = AirScrollColors.Cyan
+                    )
+                    GlasmioSwitchPreference(
+                        title = { Text("Reduce Transparency", color = glassColors.content) },
+                        description = "Higher contrast & lighter GPU load on Go phones",
+                        checked = settings.reduceTransparency,
+                        onCheckedChange = { c -> onUpdate { it.copy(reduceTransparency = c) } },
+                        rowClickable = true,
+                        switchOnTintColor = AirScrollColors.Cyan
+                    )
+                }
             }
         }
 
-        // Reset + About
-        item {
-            OutlinedButton(
-                onClick = onResetDefaults,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, AirScrollColors.Border),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = AirScrollColors.TextPrimary)
-            ) {
-                Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Reset Defaults")
-            }
-        }
-
-        item {
-            NeonCard(backgroundColor = AirScrollColors.SurfaceElevated) {
-                Text(
-                    text = "AirScroll v${BuildConfig.VERSION_NAME}",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = AirScrollColors.TextPrimary,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "100% private & offline. Hand tracking runs locally using MediaPipe Hand Landmarker — no video or images are ever saved or uploaded.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AirScrollColors.TextSecondary
+        // Reset button & About footer
+        item(key = "settings-reset-about") {
+            Column {
+                GlasmioButton(
+                    onClick = { showResetConfirm = true },
+                    destructive = true,
+                    size = GlasmioButtonSize.Large,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    SfIcon("arrow.counterclockwise", contentDescription = null, size = 18.dp, tint = AirScrollColors.Coral)
+                    Text("Reset Defaults", modifier = Modifier.padding(start = 6.dp))
+                }
+                GlasmioGroupedTableFooter(
+                    text = "AirScroll v${BuildConfig.VERSION_NAME} · UI powered by Glasmio Liquid Glass. 100% private & offline: hand tracking runs locally using MediaPipe Hand Landmarker — no video or images are ever saved or uploaded.",
+                    modifier = Modifier.padding(top = 14.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
-}
 
-@Composable
-private fun LensChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        onClick = onClick,
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) AirScrollColors.CyanSoft else AirScrollColors.SurfaceElevated,
-        border = BorderStroke(
-            1.dp,
-            if (selected) AirScrollColors.Cyan else AirScrollColors.Border
-        )
-    ) {
-        Text(
-            text = label,
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
-            style = MaterialTheme.typography.labelLarge,
-            color = if (selected) AirScrollColors.Cyan else AirScrollColors.TextSecondary,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center
-        )
-    }
-}
-
-@Composable
-private fun SettingSlider(
-    title: String,
-    subtitle: String,
-    valueLabel: String,
-    value: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
-    onValueChange: (Float) -> Unit
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = AirScrollColors.TextPrimary,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = valueLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = AirScrollColors.Cyan,
-                fontWeight = FontWeight.Bold
-            )
-        }
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = AirScrollColors.TextSecondary
-        )
-        Slider(
-            value = value.coerceIn(valueRange.start, valueRange.endInclusive),
-            onValueChange = onValueChange,
-            valueRange = valueRange,
-            colors = SliderDefaults.colors(
-                thumbColor = AirScrollColors.Cyan,
-                activeTrackColor = AirScrollColors.Cyan,
-                inactiveTrackColor = AirScrollColors.SurfaceElevated
+    GlasmioAlertDialog(
+        visible = showResetConfirm,
+        onDismissRequest = { showResetConfirm = false },
+        title = "Reset All Settings?",
+        message = "This restores default pinch sensitivity, 125 ms swipe speed, app presets, and Liquid Glass appearance.",
+        buttons = listOf(
+            GlasmioAlertButtonSpec("Cancel", onClick = { showResetConfirm = false }, role = GlasmioAlertButtonRole.Cancel),
+            GlasmioAlertButtonSpec(
+                "Reset",
+                onClick = {
+                    showResetConfirm = false
+                    onResetDefaults()
+                },
+                role = GlasmioAlertButtonRole.Destructive
             )
         )
-    }
-}
-
-@Composable
-private fun ToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = AirScrollColors.TextPrimary,
-                fontWeight = FontWeight.Medium
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = AirScrollColors.TextSecondary
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color(0xFF061018),
-                checkedTrackColor = AirScrollColors.Cyan,
-                uncheckedThumbColor = AirScrollColors.TextSecondary,
-                uncheckedTrackColor = AirScrollColors.SurfaceElevated
-            )
-        )
-    }
+    )
 }

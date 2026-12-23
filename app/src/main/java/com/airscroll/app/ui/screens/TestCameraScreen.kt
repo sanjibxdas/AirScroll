@@ -12,9 +12,7 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,19 +23,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Cameraswitch
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -50,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as ComposeSize
 import androidx.compose.ui.graphics.Color
@@ -58,7 +44,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -70,9 +56,26 @@ import com.airscroll.app.gesture.GestureRecognizer
 import com.airscroll.app.gesture.HandLandmarkIndex
 import com.airscroll.app.gesture.HandPose
 import com.airscroll.app.tracking.DeviceOptimizationProfile
+import com.airscroll.app.tracking.EngineMode
 import com.airscroll.app.tracking.HandTracker
 import com.airscroll.app.tracking.RuntimeState
 import com.airscroll.app.ui.theme.AirScrollColors
+import com.kyant.shapes.Capsule
+import io.github.neoruaa.glasmio.core.IosTypography
+import io.github.neoruaa.glasmio.core.LocalGlassColors
+import io.github.neoruaa.glasmio.glass.GlassEmphasis
+import io.github.neoruaa.glasmio.glass.GlassSurface
+import io.github.neoruaa.glasmio.glass.GlasmioToolbarActionGroup
+import io.github.neoruaa.glasmio.glass.GlasmioToolbarActionStyle
+import io.github.neoruaa.glasmio.icons.SfIcon
+import io.github.neoruaa.glasmio.scaffold.GlasmioContentUnavailableAction
+import io.github.neoruaa.glasmio.scaffold.GlasmioContentUnavailableConfiguration
+import io.github.neoruaa.glasmio.scaffold.GlasmioContentUnavailableView
+import io.github.neoruaa.glasmio.ui.GlasmioCard
+import io.github.neoruaa.glasmio.ui.GlasmioIconButton
+import io.github.neoruaa.glasmio.ui.GlasmioMenu
+import io.github.neoruaa.glasmio.ui.GlasmioMenuItem
+import io.github.neoruaa.glasmio.ui.GlasmioMenuSeparator
 import kotlinx.coroutines.delay
 import java.util.concurrent.Executors
 
@@ -81,48 +84,29 @@ fun TestCameraScreen(
     settings: GestureSettings,
     deviceProfile: DeviceOptimizationProfile,
     hasCameraPermission: Boolean,
+    bottomPadding: Dp,
     onRequestCamera: () -> Unit,
-    onToggleCameraFacing: () -> Unit
+    onToggleCameraFacing: () -> Unit,
+    onUpdateEngineMode: (EngineMode) -> Unit
 ) {
+    val glassColors = LocalGlassColors.current
+
     if (!hasCameraPermission) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .statusBarsPadding()
+                .padding(bottom = bottomPadding),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(
-                    imageVector = Icons.Rounded.CameraAlt,
-                    contentDescription = null,
-                    tint = AirScrollColors.Cyan,
-                    modifier = Modifier.size(56.dp)
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
+            GlasmioContentUnavailableView(
+                configuration = GlasmioContentUnavailableConfiguration(
                     text = "Camera Permission Needed",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = AirScrollColors.TextPrimary,
-                    fontWeight = FontWeight.Bold
+                    secondaryText = "Grant camera access to visualize your upright hand skeleton and calibrate gestures.",
+                    systemName = "camera.fill",
+                    button = GlasmioContentUnavailableAction("Allow Camera", onRequestCamera)
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Grant camera access to visualize your hand skeleton and calibrate gestures.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AirScrollColors.TextSecondary,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(modifier = Modifier.height(18.dp))
-                Button(
-                    onClick = onRequestCamera,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AirScrollColors.Cyan,
-                        contentColor = Color(0xFF061018)
-                    )
-                ) {
-                    Text("Allow Camera", fontWeight = FontWeight.Bold)
-                }
-            }
+            )
         }
         return
     }
@@ -159,6 +143,7 @@ fun TestCameraScreen(
     var flashActive by remember { mutableStateOf(false) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var cameraProviderRef by remember { mutableStateOf<ProcessCameraProvider?>(null) }
+    var menuExpanded by remember { mutableStateOf(false) }
 
     val effectiveFpsCap = if (settings.fpsCap > 0) settings.fpsCap else deviceProfile.recommendedFpsCap
 
@@ -289,13 +274,13 @@ fun TestCameraScreen(
         }, ContextCompat.getMainExecutor(context))
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(AirScrollColors.Background)) {
+    Box(modifier = Modifier.fillMaxSize()) {
         // PreviewView and Canvas share the exact upright frame aspect ratio for pixel-locked landmarks
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.Center)
-                .padding(bottom = 44.dp)
+                .padding(bottom = 52.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -366,7 +351,7 @@ fun TestCameraScreen(
                         val center = Offset(w * 0.5f, h * 0.5f)
                         val arcSize = 150f
                         drawArc(
-                            color = if (debugState.pose == HandPose.PEACE_SIGN) Color(0xFFF43F5E) else AirScrollColors.Emerald,
+                            color = if (debugState.pose == HandPose.PEACE_SIGN) AirScrollColors.Rose else AirScrollColors.Emerald,
                             startAngle = -90f,
                             sweepAngle = debugState.holdProgress * 360f,
                             useCenter = false,
@@ -379,40 +364,37 @@ fun TestCameraScreen(
             }
         }
 
-        // Top HUD bar
+        // Top Liquid Glass HUD bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                shape = RoundedCornerShape(99.dp),
-                color = AirScrollColors.Background.copy(alpha = 0.78f),
-                border = BorderStroke(1.dp, AirScrollColors.Border)
-            ) {
+            GlassSurface(shape = Capsule()) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "$fps FPS",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = IosTypography.caption1,
                         color = AirScrollColors.Cyan,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (isModelReady) delegateName else "Loading…",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AirScrollColors.TextSecondary
+                        style = IosTypography.caption1,
+                        color = glassColors.secondaryContent
                     )
                     if (debugState.isHandDetected && debugState.handedness.isNotBlank()) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = debugState.handedness,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = IosTypography.caption1,
                             color = AirScrollColors.Violet,
                             fontWeight = FontWeight.Bold
                         )
@@ -420,70 +402,94 @@ fun TestCameraScreen(
                 }
             }
 
-            IconButton(
-                onClick = onToggleCameraFacing,
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(AirScrollColors.Background.copy(alpha = 0.78f))
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Cameraswitch,
-                    contentDescription = "Switch camera",
-                    tint = AirScrollColors.TextPrimary
-                )
+            GlasmioToolbarActionGroup(style = GlasmioToolbarActionStyle.Merged) {
+                GlasmioIconButton(onClick = onToggleCameraFacing) {
+                    SfIcon("camera.rotate.fill", contentDescription = "Switch camera")
+                }
+                GlasmioMenu(
+                    expanded = menuExpanded,
+                    onExpandedChange = { menuExpanded = it },
+                    itemCount = 4,
+                    separatorCount = 1,
+                    reserveCheckmarkSpace = true,
+                    anchor = { open ->
+                        GlasmioIconButton(onClick = open) {
+                            SfIcon("ellipsis", contentDescription = "Camera options")
+                        }
+                    }
+                ) { backdrop, close ->
+                    GlasmioMenuItem(
+                        title = if (settings.useFrontCamera) "Switch to Rear Camera" else "Switch to Front Camera",
+                        onClick = { close(); onToggleCameraFacing() },
+                        systemName = "camera.rotate.fill",
+                        backdrop = backdrop
+                    )
+                    GlasmioMenuSeparator()
+                    EngineMode.entries.forEach { mode ->
+                        val label = if (mode == EngineMode.AUTO) {
+                            "Auto (${deviceProfile.recommendedDelegateLabel})"
+                        } else mode.label
+                        GlasmioMenuItem(
+                            title = label,
+                            onClick = { close(); onUpdateEngineMode(mode) },
+                            checked = settings.engineMode == mode,
+                            backdrop = backdrop
+                        )
+                    }
+                }
             }
         }
 
+        // Gesture triggered flash capsule
         if (flashActive && lastTriggered != null) {
-            Surface(
+            GlassSurface(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = 24.dp),
-                shape = RoundedCornerShape(20.dp),
-                color = AirScrollColors.Cyan.copy(alpha = 0.90f)
+                shape = Capsule(),
+                emphasis = GlassEmphasis.Prominent
             ) {
                 Text(
                     text = lastTriggered!!.label,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Color(0xFF061018),
+                    style = IosTypography.headline,
+                    color = Color(0xFF041016),
                     fontWeight = FontWeight.ExtraBold
                 )
             }
         }
 
-        Surface(
+        // Bottom Liquid Glass Telemetry Card cleared above GlasmioNavigationBar
+        GlasmioCard(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(16.dp),
-            shape = RoundedCornerShape(20.dp),
-            color = AirScrollColors.Background.copy(alpha = 0.86f),
-            border = BorderStroke(
-                1.dp,
-                if (debugState.isPinched) AirScrollColors.Cyan else AirScrollColors.Border
-            )
+                .padding(horizontal = 16.dp)
+                .padding(bottom = bottomPadding)
         ) {
-            Column(modifier = Modifier.padding(14.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+            ) {
                 if (errorText != null) {
                     Text(
                         text = errorText!!,
                         color = AirScrollColors.Coral,
-                        style = MaterialTheme.typography.bodySmall
+                        style = IosTypography.footnote
                     )
                 } else if (!isModelReady) {
                     Text(
                         text = "Loading hand tracking model…",
                         color = AirScrollColors.Cyan,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = IosTypography.subheadline,
                         fontWeight = FontWeight.SemiBold
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Lightweight ${deviceProfile.inferenceMaxLongSide}px upright pipeline ready",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AirScrollColors.TextSecondary
+                        style = IosTypography.footnote,
+                        color = glassColors.secondaryContent
                     )
                 } else {
                     Row(
@@ -506,17 +512,17 @@ fun TestCameraScreen(
                                     "Show your left or right hand"
                                 }
                             },
-                            style = MaterialTheme.typography.titleSmall,
-                            color = if (debugState.isPinched) AirScrollColors.Cyan else AirScrollColors.TextPrimary,
+                            style = IosTypography.subheadline,
+                            color = if (debugState.isPinched) AirScrollColors.Cyan else glassColors.content,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = "Pinch ${(debugState.normalizedPinch * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AirScrollColors.TextSecondary
+                            style = IosTypography.caption1,
+                            color = glassColors.secondaryContent
                         )
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(5.dp))
                     Text(
                         text = if (debugState.isPinched) {
                             "Swipe progress: ${(debugState.swipeProgress * 100).toInt().coerceAtMost(100)}%"
@@ -525,8 +531,8 @@ fun TestCameraScreen(
                         } else {
                             "Relaxed or downward hands are ignored automatically."
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AirScrollColors.TextSecondary
+                        style = IosTypography.footnote,
+                        color = glassColors.secondaryContent
                     )
                 }
             }

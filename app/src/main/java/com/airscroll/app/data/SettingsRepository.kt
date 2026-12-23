@@ -37,6 +37,8 @@ class SettingsRepository(private val context: Context) {
         val ALLOWED_PACKAGES = stringSetPreferencesKey("allowed_packages")
         val ENGINE_MODE = stringPreferencesKey("engine_mode")
         val FPS_CAP = intPreferencesKey("fps_cap")
+        val LIQUID_GLASS_ENABLED = booleanPreferencesKey("liquid_glass_enabled")
+        val REDUCE_TRANSPARENCY = booleanPreferencesKey("reduce_transparency")
     }
 
     val settings: Flow<GestureSettings> = context.airScrollDataStore.data
@@ -67,7 +69,9 @@ class SettingsRepository(private val context: Context) {
             perAppFilterEnabled = prefs[Keys.PER_APP_FILTER_ENABLED] ?: true,
             allowedPackages = prefs[Keys.ALLOWED_PACKAGES] ?: GestureSettings.DEFAULT_ALLOWED_PACKAGES,
             engineMode = engineMode,
-            fpsCap = prefs[Keys.FPS_CAP] ?: 0
+            fpsCap = prefs[Keys.FPS_CAP] ?: 0,
+            liquidGlassEnabled = prefs[Keys.LIQUID_GLASS_ENABLED] ?: true,
+            reduceTransparency = prefs[Keys.REDUCE_TRANSPARENCY] ?: false
         )
     }
 
@@ -90,6 +94,8 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.ALLOWED_PACKAGES] = next.allowedPackages
             prefs[Keys.ENGINE_MODE] = next.engineMode.name
             prefs[Keys.FPS_CAP] = next.fpsCap
+            prefs[Keys.LIQUID_GLASS_ENABLED] = next.liquidGlassEnabled
+            prefs[Keys.REDUCE_TRANSPARENCY] = next.reduceTransparency
         }
     }
 

@@ -9,6 +9,13 @@
 -dontwarn org.checkerframework.**
 -dontwarn com.google.auto.value.**
 
+# Glasmio Liquid Glass & native SDF / Kyant shapes keep rules
+-keep class io.github.neoruaa.glasmio.** { *; }
+-keep class com.kyant.** { *; }
+-dontwarn io.github.neoruaa.glasmio.**
+-dontwarn com.kyant.**
+-dontwarn top.yukonga.miuix.**
+
 # Keep JNI native methods
 -keepclasseswithmembernames class * {
     native <methods>;

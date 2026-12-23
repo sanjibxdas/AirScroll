@@ -25,7 +25,11 @@ data class GestureSettings(
     /** Inference backend: AUTO selects CPU on Android Go / Unisoc devices to avoid Mali GLES crashes. */
     val engineMode: EngineMode = EngineMode.AUTO,
     /** Target max FPS cap: 0 means uncapped (maximum smooth speed supported by device). */
-    val fpsCap: Int = 0
+    val fpsCap: Int = 0,
+    /** Enables Glasmio AGSL Liquid Glass optical refraction across UI chrome. */
+    val liquidGlassEnabled: Boolean = true,
+    /** Reduces backdrop transparency for maximum legibility or lower GPU cost on Go devices. */
+    val reduceTransparency: Boolean = false
 ) {
     fun toGestureConfig(): GestureConfig = GestureConfig(
         pinchThreshold = pinchThreshold,
