@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AirScroll</string>
+    <string name="tile_label">AirScroll</string>
+    <string name="accessibility_service_label">AirScroll Touch Control</string>
+    <string name="accessibility_service_description">Converts your on-device air hand gestures into touch swipes and taps so you can scroll Reels, Shorts, and feeds hands-free. AirScroll also detects which app is open for your per-app filter.</string>
+    <string name="notif_channel_name">AirScroll Tracking</string>
+    <string name="notif_channel_description">Shows when background hand-gesture tracking is active and provides pause/stop controls.</string>
+</resources>
